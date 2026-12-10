@@ -1,0 +1,70 @@
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m pytest tests/ -v
+============================= test session starts ==============================
+platform linux -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- /home/hatch/workspace/tools/python-3.15.3/bin/python3.15
+cachedir: .pytest_cache
+rootdir: /home/hatch/workspace/aegis
+configfile: pyproject.toml
+collecting ... collected 40 items
+
+tests/test_api.py::test_example_request_from_api_spec_parses PASSED      [  2%]
+tests/test_api.py::test_missing_required_field_is_rejected[run_id] PASSED [  5%]
+tests/test_api.py::test_missing_required_field_is_rejected[agent_id] PASSED [  7%]
+tests/test_api.py::test_missing_required_field_is_rejected[task_id] PASSED [ 10%]
+tests/test_api.py::test_missing_required_field_is_rejected[action_id] PASSED [ 12%]
+tests/test_api.py::test_missing_required_field_is_rejected[tool] PASSED  [ 15%]
+tests/test_api.py::test_missing_required_field_is_rejected[params] PASSED [ 17%]
+tests/test_api.py::test_wrong_type_required_field_is_rejected PASSED     [ 20%]
+tests/test_api.py::test_params_must_be_an_object PASSED                  [ 22%]
+tests/test_api.py::test_attempt_number_must_be_a_real_int PASSED         [ 25%]
+tests/test_api.py::test_status_exit_codes_match_api_spec PASSED          [ 27%]
+tests/test_api.py::test_status_from_value_rejects_unknown PASSED         [ 30%]
+tests/test_api.py::test_denied_response_requires_reason PASSED           [ 32%]
+tests/test_api.py::test_pending_response_requires_approval_reason_and_escalation PASSED [ 35%]
+tests/test_api.py::test_blocked_response_requires_full_context PASSED    [ 37%]
+tests/test_api.py::test_ok_response_needs_no_extra_fields PASSED         [ 40%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.CREATED-State.RUNNING] PASSED [ 42%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.PENDING_HITL] PASSED [ 45%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.PENDING_HITL-State.RUNNING] PASSED [ 47%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.BLOCKED] PASSED [ 50%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.PENDING_HITL-State.SUSPENDED] PASSED [ 52%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.DENIED] PASSED [ 55%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.EXECUTED] PASSED [ 57%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.CREATED-State.EXECUTED] PASSED [ 60%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.CREATED-State.PENDING_HITL] PASSED [ 62%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.EXECUTED-State.RUNNING] PASSED [ 65%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.DENIED-State.RUNNING] PASSED [ 67%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.BLOCKED-State.RUNNING] PASSED [ 70%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.SUSPENDED-State.RUNNING] PASSED [ 72%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.PENDING_HITL-State.EXECUTED] PASSED [ 75%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.APPROVED] PASSED [ 77%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.FAILED] PASSED [ 80%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.CANCELED] PASSED [ 82%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.RUNNING] PASSED [ 85%]
+tests/test_fsm.py::test_all_ten_baseline_states_exist PASSED             [ 87%]
+tests/test_policy.py::test_capability_classes_and_tiers_are_distinct_scales PASSED [ 90%]
+tests/test_policy.py::test_provenance_requires_every_field PASSED        [ 92%]
+tests/test_policy.py::test_recovery_budget_requires_all_spec_fields PASSED [ 95%]
+tests/test_policy.py::test_decision_carries_reason_tier_class_and_provenance PASSED [ 97%]
+tests/test_policy.py::test_decision_without_reason_is_rejected PASSED    [100%]
+
+============================== 40 passed in 0.30s ==============================
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m ruff check src tests
+All checks passed!
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m ruff format --check src tests
+7 files already formatted
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m mypy --strict src/aegis
+Success: no issues found in 4 source files
+exit=0
+
+$ ~/workspace/tools/bash-5.3.20/bin/bash scripts/check_toolchain.sh
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+exit=0
+

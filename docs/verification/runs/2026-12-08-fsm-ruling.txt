@@ -1,0 +1,17 @@
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m pytest tests/test_fsm.py -q
+...................                                                      [100%]
+19 passed in 0.04s
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m ruff check src tests
+All checks passed!
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m ruff format --check src tests
+7 files already formatted
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m mypy --strict src/aegis
+Success: no issues found in 4 source files
+exit=0
+

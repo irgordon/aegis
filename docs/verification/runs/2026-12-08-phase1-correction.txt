@@ -1,0 +1,113 @@
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m pytest tests/ -v
+============================= test session starts ==============================
+platform linux -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- /home/hatch/workspace/tools/python-3.15.3/bin/python3.15
+cachedir: .pytest_cache
+rootdir: /home/hatch/workspace/aegis
+configfile: pyproject.toml
+collecting ... collected 83 items
+
+tests/test_api.py::test_example_request_from_api_spec_parses PASSED      [  1%]
+tests/test_api.py::test_missing_required_field_is_rejected[run_id] PASSED [  2%]
+tests/test_api.py::test_missing_required_field_is_rejected[agent_id] PASSED [  3%]
+tests/test_api.py::test_missing_required_field_is_rejected[task_id] PASSED [  4%]
+tests/test_api.py::test_missing_required_field_is_rejected[action_id] PASSED [  6%]
+tests/test_api.py::test_missing_required_field_is_rejected[tool] PASSED  [  7%]
+tests/test_api.py::test_missing_required_field_is_rejected[params] PASSED [  8%]
+tests/test_api.py::test_wrong_type_required_field_is_rejected PASSED     [  9%]
+tests/test_api.py::test_params_must_be_an_object PASSED                  [ 10%]
+tests/test_api.py::test_attempt_number_must_be_a_real_int PASSED         [ 12%]
+tests/test_api.py::test_status_exit_codes_match_api_spec PASSED          [ 13%]
+tests/test_api.py::test_status_from_value_rejects_unknown PASSED         [ 14%]
+tests/test_api.py::test_denied_response_requires_reason PASSED           [ 15%]
+tests/test_api.py::test_pending_response_requires_approval_reason_and_escalation PASSED [ 16%]
+tests/test_api.py::test_blocked_response_requires_full_context PASSED    [ 18%]
+tests/test_api.py::test_ok_response_needs_no_extra_fields PASSED         [ 19%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L0-AuthorityTier.T0-DecisionOutcome.ALLOW] PASSED [ 20%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L0-AuthorityTier.T1-DecisionOutcome.ALLOW] PASSED [ 21%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L0-AuthorityTier.T2-DecisionOutcome.PENDING] PASSED [ 22%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L0-AuthorityTier.T3-DecisionOutcome.DENY] PASSED [ 24%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L1-AuthorityTier.T0-DecisionOutcome.ALLOW] PASSED [ 25%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L1-AuthorityTier.T1-DecisionOutcome.ALLOW] PASSED [ 26%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L1-AuthorityTier.T2-DecisionOutcome.PENDING] PASSED [ 27%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L1-AuthorityTier.T3-DecisionOutcome.DENY] PASSED [ 28%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L2-AuthorityTier.T0-DecisionOutcome.PENDING] PASSED [ 30%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L2-AuthorityTier.T1-DecisionOutcome.PENDING] PASSED [ 31%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L2-AuthorityTier.T2-DecisionOutcome.PENDING] PASSED [ 32%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L2-AuthorityTier.T3-DecisionOutcome.DENY] PASSED [ 33%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L3-AuthorityTier.T0-DecisionOutcome.PENDING] PASSED [ 34%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L3-AuthorityTier.T1-DecisionOutcome.PENDING] PASSED [ 36%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L3-AuthorityTier.T2-DecisionOutcome.PENDING] PASSED [ 37%]
+tests/test_engine.py::test_decision_table[CapabilityClass.L3-AuthorityTier.T3-DecisionOutcome.DENY] PASSED [ 38%]
+tests/test_engine.py::test_l2_safer_path_to_t1_allows_with_rationale PASSED [ 39%]
+tests/test_engine.py::test_approved_pending_action_allows PASSED         [ 40%]
+tests/test_engine.py::test_t3_denied_even_with_approval PASSED           [ 42%]
+tests/test_engine.py::test_unknown_tool_denied_by_default PASSED         [ 43%]
+tests/test_engine.py::test_unknown_tool_denied_even_with_approval PASSED [ 44%]
+tests/test_engine.py::test_missing_classification_denied PASSED          [ 45%]
+tests/test_engine.py::test_missing_tier_denied PASSED                    [ 46%]
+tests/test_engine.py::test_sentinel_classification_in_policy_rule_is_rejected[sentinel_rule0] PASSED [ 48%]
+tests/test_engine.py::test_sentinel_classification_in_policy_rule_is_rejected[sentinel_rule1] PASSED [ 49%]
+tests/test_engine.py::test_t0_recovery_does_not_escalate PASSED          [ 50%]
+tests/test_engine.py::test_budget_exhausted_without_t2_decision_blocks PASSED [ 51%]
+tests/test_engine.py::test_budget_exhausted_with_t2_decision_pends PASSED [ 53%]
+tests/test_engine.py::test_budget_exhausted_does_not_override_t3_deny PASSED [ 54%]
+tests/test_engine.py::test_decision_is_deterministic PASSED              [ 55%]
+tests/test_engine.py::test_decision_carries_provenance PASSED            [ 56%]
+tests/test_engine.py::test_pending_stays_pending_without_approval PASSED [ 57%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken0] PASSED  [ 59%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken1] PASSED  [ 60%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken2] PASSED  [ 61%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken3] PASSED  [ 62%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken4] PASSED  [ 63%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken5] PASSED  [ 65%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken6] PASSED  [ 66%]
+tests/test_engine.py::test_malformed_policy_is_rejected[broken7] PASSED  [ 67%]
+tests/test_engine.py::test_bundle_from_dict_round_trip PASSED            [ 68%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.CREATED-State.RUNNING] PASSED [ 69%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.PENDING_HITL] PASSED [ 71%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.PENDING_HITL-State.RUNNING] PASSED [ 72%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.BLOCKED] PASSED [ 73%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.PENDING_HITL-State.SUSPENDED] PASSED [ 74%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.DENIED] PASSED [ 75%]
+tests/test_fsm.py::test_documented_transitions_are_allowed[State.RUNNING-State.EXECUTED] PASSED [ 77%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.CREATED-State.EXECUTED] PASSED [ 78%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.CREATED-State.PENDING_HITL] PASSED [ 79%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.EXECUTED-State.RUNNING] PASSED [ 80%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.DENIED-State.RUNNING] PASSED [ 81%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.BLOCKED-State.RUNNING] PASSED [ 83%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.SUSPENDED-State.RUNNING] PASSED [ 84%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.PENDING_HITL-State.EXECUTED] PASSED [ 85%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.APPROVED] PASSED [ 86%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.FAILED] PASSED [ 87%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.CANCELED] PASSED [ 89%]
+tests/test_fsm.py::test_undocumented_transitions_are_rejected[State.RUNNING-State.RUNNING] PASSED [ 90%]
+tests/test_fsm.py::test_all_ten_baseline_states_exist PASSED             [ 91%]
+tests/test_policy.py::test_capability_classes_and_tiers_are_distinct_scales PASSED [ 92%]
+tests/test_policy.py::test_sentinels_are_not_l3_or_t3 PASSED             [ 93%]
+tests/test_policy.py::test_sentinel_decision_must_be_a_denial PASSED     [ 95%]
+tests/test_policy.py::test_provenance_requires_every_field PASSED        [ 96%]
+tests/test_policy.py::test_recovery_budget_requires_all_spec_fields PASSED [ 97%]
+tests/test_policy.py::test_decision_carries_reason_tier_class_and_provenance PASSED [ 98%]
+tests/test_policy.py::test_decision_without_reason_is_rejected PASSED    [100%]
+
+============================== 83 passed in 0.33s ==============================
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m ruff check src tests
+All checks passed!
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m ruff format --check src tests
+9 files already formatted
+exit=0
+
+$ /home/hatch/workspace/tools/python-3.15.3/bin/python3.15 -m mypy --strict src/aegis
+Success: no issues found in 5 source files
+exit=0
+
+$ ~/workspace/tools/bash-5.3.20/bin/bash scripts/check_toolchain.sh
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+exit=0
+

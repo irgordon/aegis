@@ -44,6 +44,8 @@ AEGIS is at v1.0.0-rc1 (ADR-0035), a Production Candidate for v1.0.0 declared ag
 
 AEGIS is at v1.0.0 (ADR-0036), released against the ADR-0034 gate re-verified at the release version: ADRs 0001–0035 Accepted, the profile closed, the exclusive claim enforced, the limitations and backup procedure documented, the frozen interfaces and toolchain pins unchanged, the full suite passing, and version sync verified. The release is a version move from v1.0.0-rc1 with no behavior change. CI runs the same gates on every push and pull request (`.github/workflows/ci.yml`), restoring the pinned toolchain before the pin check. The changelog lives at the repository root (`CHANGELOG.md`).
 
+AEGIS is at v1.0.1 (ADR-0037), a CI-only patch. v1.0.0 was Accepted on its local gate run but not released on GitHub: its first CI run failed at the Ruff check because the workflow built the pinned toolchain inside the checkout, putting the Python source tree inside Ruff's scan, and the remaining CI gates were skipped. ADR-0037 moves the CI builds and installs to the runner's temp directory, outside the checkout, with no narrowing of any gate. v1.0.1 supersedes v1.0.0 before release and is the first GitHub release. No behavior change.
+
 ## Requests, policy, and execution
 
 | Module | Class | Purpose and functions |

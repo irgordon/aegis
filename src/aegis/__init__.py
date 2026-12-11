@@ -13,7 +13,7 @@ from aegis.mediator import ExecutionResult, ExecutionStatus
 from aegis.policy import PolicyDecision
 from aegis.scope import TaskScope
 
-__version__ = "1.0.2"
+__version__ = "1.0.3"
 
 __all__ = [
     "BoundaryResult",

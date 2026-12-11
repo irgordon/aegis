@@ -1,10 +1,10 @@
 import os
-import stat
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from aegis import storage
 from aegis.api import ToolCallRequest
 from aegis.engine import PolicyBundle, evaluate
 from aegis.evidence import EvidenceRecord, build_record
@@ -69,15 +69,15 @@ def test_put_is_idempotent(tmp_path: Path) -> None:
     assert path_for(tmp_path, record.record_id).read_bytes() == record.canonical_bytes()
 
 
-def fail_directory_sync(monkeypatch: pytest.MonkeyPatch) -> None:
-    real_fsync = os.fsync
+def fail_directory_sync(monkeypatch: pytest.MonkeyPatch, directory: Path) -> None:
+    real_sync = storage._sync_directory
 
-    def fsync(fd: int) -> None:
-        if stat.S_ISDIR(os.fstat(fd).st_mode):
-            raise OSError("simulated directory sync failure")
-        real_fsync(fd)
+    def sync(path: Path) -> None:
+        if path == directory:
+            raise OSError(f"simulated directory sync failure for {directory}")
+        real_sync(path)
 
-    monkeypatch.setattr(os, "fsync", fsync)
+    monkeypatch.setattr(storage, "_sync_directory", sync)
 
 
 def test_put_existing_record_still_failing_sync_is_storage_failure(
@@ -85,7 +85,7 @@ def test_put_existing_record_still_failing_sync_is_storage_failure(
 ) -> None:
     store = FileSystemEvidenceStore(tmp_path)
     record = make_record()
-    fail_directory_sync(monkeypatch)
+    fail_directory_sync(monkeypatch, path_for(tmp_path, record.record_id).parent)
     first = store.put(record)
     assert first.status is StoreStatus.STORAGE_FAILURE
     path = path_for(tmp_path, record.record_id)
@@ -99,7 +99,7 @@ def test_put_existing_record_after_sync_recovers_is_already_present(
 ) -> None:
     store = FileSystemEvidenceStore(tmp_path)
     record = make_record()
-    fail_directory_sync(monkeypatch)
+    fail_directory_sync(monkeypatch, path_for(tmp_path, record.record_id).parent)
     assert store.put(record).status is StoreStatus.STORAGE_FAILURE
     path = path_for(tmp_path, record.record_id)
     inode_before = path.stat().st_ino
@@ -108,6 +108,81 @@ def test_put_existing_record_after_sync_recovers_is_already_present(
     assert result.status is StoreStatus.ALREADY_PRESENT
     assert path.stat().st_ino == inode_before
     assert store.get(record.record_id).data == record.canonical_bytes()
+
+
+def fail_fsync_for_directory(monkeypatch: pytest.MonkeyPatch, directory: Path) -> None:
+    real_open = os.open
+    real_fsync = os.fsync
+    directory_fds: set[int] = set()
+
+    def open_path(path: str | Path, flags: int, mode: int = 0o777) -> int:
+        fd = real_open(path, flags, mode)
+        if Path(path) == directory:
+            directory_fds.add(fd)
+        return fd
+
+    def fsync(fd: int) -> None:
+        if fd in directory_fds:
+            raise OSError(5, "Input/output error")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "open", open_path)
+    monkeypatch.setattr(os, "fsync", fsync)
+
+
+def record_directory_syncs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    real_sync = storage._sync_directory
+    calls: list[Path] = []
+
+    def sync(path: Path) -> None:
+        calls.append(path)
+        real_sync(path)
+
+    monkeypatch.setattr(storage, "_sync_directory", sync)
+    return calls
+
+
+def test_put_root_sync_failure_on_first_shard_use_is_storage_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FileSystemEvidenceStore(tmp_path)
+    record = make_record()
+    fail_fsync_for_directory(monkeypatch, tmp_path)
+    first = store.put(record)
+    assert first.status is StoreStatus.STORAGE_FAILURE
+    assert first.record_id == record.record_id
+    assert str(tmp_path) in first.detail
+    path = path_for(tmp_path, record.record_id)
+    assert not path.exists()
+    monkeypatch.undo()
+    calls = record_directory_syncs(monkeypatch)
+    result = store.put(record)
+    assert result.status is StoreStatus.STORED
+    assert calls == [tmp_path, path.parent]
+    assert path.read_bytes() == record.canonical_bytes()
+    assert store.get(record.record_id).data == record.canonical_bytes()
+
+
+def test_put_root_sync_failure_for_existing_record_is_storage_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FileSystemEvidenceStore(tmp_path)
+    record = make_record()
+    assert store.put(record).status is StoreStatus.STORED
+    path = path_for(tmp_path, record.record_id)
+    inode_before = path.stat().st_ino
+    fail_fsync_for_directory(monkeypatch, tmp_path)
+    failed = store.put(record)
+    assert failed.status is StoreStatus.STORAGE_FAILURE
+    assert failed.record_id == record.record_id
+    assert str(tmp_path) in failed.detail
+    monkeypatch.undo()
+    calls = record_directory_syncs(monkeypatch)
+    result = store.put(record)
+    assert result.status is StoreStatus.ALREADY_PRESENT
+    assert calls == [path.parent, tmp_path]
+    assert path.stat().st_ino == inode_before
+    assert path.read_bytes() == record.canonical_bytes()
 
 
 def test_get_returns_verified_bytes(tmp_path: Path) -> None:

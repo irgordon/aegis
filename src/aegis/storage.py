@@ -85,6 +85,8 @@ def _sync_directory(directory: Path) -> None:
     dir_fd = os.open(directory, os.O_RDONLY)
     try:
         os.fsync(dir_fd)
+    except OSError as err:
+        raise OSError(f"directory sync failed for {directory}: {err}") from err
     finally:
         os.close(dir_fd)
 
@@ -155,6 +157,7 @@ class FileSystemEvidenceStore:
                 existing = path.read_bytes()
                 if existing == data:
                     _sync_directory(path.parent)
+                    _sync_directory(self._root)
                     return PutResult(StoreStatus.ALREADY_PRESENT, record.record_id)
                 return PutResult(
                     StoreStatus.INTEGRITY_CONFLICT,
@@ -199,6 +202,7 @@ class FileSystemEvidenceStore:
 
     def _publish(self, path: Path, data: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        _sync_directory(self._root)
         fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
         try:
             with os.fdopen(fd, "wb") as tmp:

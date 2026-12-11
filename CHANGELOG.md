@@ -2,6 +2,11 @@
 
 All notable changes to AEGIS are recorded here. Versions start at v0.0.0 and increment on each iteration.
 
+## [1.0.2] - 2026-12-10
+
+- Fixed the CI workflow env scope: `AEGIS_BASH` is now set as step-level `env:` on the Pin check step alone, after v1.0.1's CI run failed at startup with zero jobs because the value was set from the `runner.temp` context in the job-level `env:` block, where that context is not available; no step ran in that run. Same steps, order, versions, pins, gate tools, and runner-temp build location; no gate narrowed and the pin check is still never bypassed. v1.0.1 was Accepted on its local gate run but was not released on GitHub and has no tag; v1.0.2 supersedes it before release and is the first GitHub release, published manually after CI passes on this commit. No behavior change. The CI location test in `tests/test_production_candidate.py` was extended in place to assert `runner.temp` appears only within a step, and the release gate test was updated in place to 1.0.2 with ADRs 0001–0037. [ADR-0038](docs/adr/0038-ci-step-env.md)
+- Post-approval full suite on pinned Python 3.15.3 and Bash 5.3.20 at the declared version, after the toolchain pin check passed: 322 passed, 0 failed, 0 skipped in 1.18 seconds. The v1.0.1 baseline was 322 passed, 0 failed, 0 skipped. Ruff check, ruff format check, strict mypy, and the no-comments check all passed.
+
 ## [1.0.1] - 2026-12-10
 
 - Fixed the CI build location: the workflow now extracts, builds, and installs the pinned toolchain (Python 3.15.3, Bash 5.3.20) under the runner's temp directory instead of inside the checkout, after v1.0.0's first CI run failed at the Ruff check because the in-checkout Python source tree entered Ruff's scan; the remaining CI gates were skipped, not failed. Same steps, order, versions, pins, and gate tools; no gate narrowed and the pin check is still never bypassed. v1.0.0 was Accepted on its local gate run but was not released on GitHub and has no tag; v1.0.1 supersedes it before release and is the first GitHub release, published manually after CI passes on this commit. No behavior change. One regression test in `tests/test_production_candidate.py` locks the build location, and the release gate test was updated in place to 1.0.1 with ADRs 0001–0036. [ADR-0037](docs/adr/0037-ci-build-location.md)

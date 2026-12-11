@@ -5,8 +5,6 @@ on:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    env:
-      AEGIS_BASH: ${{ runner.temp }}/tools/bash-5.3.20/bin/bash
     steps:
       - uses: actions/checkout@v4
       - name: Restore pinned Python 3.15.3
@@ -32,6 +30,8 @@ jobs:
           make -j"$(nproc)"
           make install
       - name: Pin check
+        env:
+          AEGIS_BASH: ${{ runner.temp }}/tools/bash-5.3.20/bin/bash
         run: bash scripts/check_toolchain.sh
       - name: Install gate tools
         run: |

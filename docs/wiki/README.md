@@ -46,6 +46,8 @@ AEGIS is at v1.0.0 (ADR-0036), released against the ADR-0034 gate re-verified at
 
 AEGIS is at v1.0.1 (ADR-0037), a CI-only patch. v1.0.0 was Accepted on its local gate run but not released on GitHub: its first CI run failed at the Ruff check because the workflow built the pinned toolchain inside the checkout, putting the Python source tree inside Ruff's scan, and the remaining CI gates were skipped. ADR-0037 moves the CI builds and installs to the runner's temp directory, outside the checkout, with no narrowing of any gate. v1.0.1 supersedes v1.0.0 before release and is the first GitHub release. No behavior change.
 
+AEGIS is at v1.0.2 (ADR-0038), a CI-only patch. v1.0.1 was Accepted on its local gate run but not released on GitHub: its CI run failed at startup with zero jobs, because the workflow set `AEGIS_BASH` from the `runner.temp` context in the job-level `env:` block, where that context is not available, so the workflow was invalid before any step ran. ADR-0038 sets `AEGIS_BASH` as step-level env on the Pin check step alone, the one step that consumes it. v1.0.2 supersedes v1.0.1 before release and is the first GitHub release. No behavior change.
+
 ## Requests, policy, and execution
 
 | Module | Class | Purpose and functions |

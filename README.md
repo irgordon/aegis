@@ -17,7 +17,7 @@ Instead of cleaning up unintended changes after the fact, AEGIS enforces your ru
 
 ## Status
 
-AEGIS is currently released at **v1.0.1** with verified human-approval workflows and scoped file protection; see the [Changelog](CHANGELOG.md) for the latest updates.
+AEGIS is currently released at **v1.0.2** with verified human-approval workflows and scoped file protection; see the [Changelog](CHANGELOG.md) for the latest updates.
 
 ## Documentation
 

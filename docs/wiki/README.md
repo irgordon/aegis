@@ -40,7 +40,9 @@ ADR-0033 enforces the single-writer term: `FileSystemEvidenceStore` holds an exc
 
 The profile is closed at v0.21.0 (ADR-0034): ADR-0032 and ADR-0033 together are the complete supported deployment profile, and every deferred item from it is judged. Production Candidate is gated on the criteria in ADR-0034 — full suite passing, version sync verified, no open ADRs, the exclusive claim enforced, limitations and backup procedure documented, frozen interfaces and toolchain pins unchanged — and is not started.
 
-AEGIS is at v1.0.0-rc1 (ADR-0035), a Production Candidate for v1.0.0 declared against the ADR-0034 gate with all criteria holding: ADRs 0001–0034 Accepted, the profile closed, the exclusive claim enforced, the limitations documented, the full suite passing, and version sync verified. A Production Candidate is a candidate, not the release: v1.0.0 is not yet released, and releasing it requires final verification and a separate approval.
+AEGIS is at v1.0.0-rc1 (ADR-0035), a Production Candidate for v1.0.0 declared against the ADR-0034 gate with all criteria holding: ADRs 0001–0034 Accepted, the profile closed, the exclusive claim enforced, the limitations documented, the full suite passing, and version sync verified. A Production Candidate is a candidate, not the release: v1.0.0 was not yet released at that stage, and releasing it required final verification and a separate approval.
+
+AEGIS is at v1.0.0 (ADR-0036), released against the ADR-0034 gate re-verified at the release version: ADRs 0001–0035 Accepted, the profile closed, the exclusive claim enforced, the limitations and backup procedure documented, the frozen interfaces and toolchain pins unchanged, the full suite passing, and version sync verified. The release is a version move from v1.0.0-rc1 with no behavior change. CI runs the same gates on every push and pull request (`.github/workflows/ci.yml`), restoring the pinned toolchain before the pin check. The changelog lives at the repository root (`CHANGELOG.md`).
 
 ## Requests, policy, and execution
 

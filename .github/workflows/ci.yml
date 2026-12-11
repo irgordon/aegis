@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    env:
+      AEGIS_BASH: ${{ github.workspace }}/tools/bash-5.3.20/bin/bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore pinned Python 3.15.3
+        run: |
+          curl -fsSLO https://www.python.org/ftp/python/3.15.3/Python-3.15.3.tgz
+          tar -xzf Python-3.15.3.tgz
+          cd Python-3.15.3
+          ./configure --prefix="$GITHUB_WORKSPACE/tools/python-3.15.3"
+          make -j"$(nproc)"
+          make install
+          echo "$GITHUB_WORKSPACE/tools/python-3.15.3/bin" >> "$GITHUB_PATH"
+      - name: Restore pinned Bash 5.3.20
+        run: |
+          curl -fsSLO https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz
+          tar -xzf bash-5.3.tar.gz
+          cd bash-5.3
+          for patch in $(seq -f '%03g' 1 20); do
+            curl -fsSL "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-$patch" | patch -p0
+          done
+          ./configure --prefix="$GITHUB_WORKSPACE/tools/bash-5.3.20"
+          make -j"$(nproc)"
+          make install
+      - name: Pin check
+        run: bash scripts/check_toolchain.sh
+      - name: Install gate tools
+        run: |
+          python3.15 -m pip install --upgrade pip
+          python3.15 -m pip install pytest==9.2.0 ruff==0.17.6 mypy==2.4.1
+      - name: Ruff check
+        run: python3.15 -m ruff check
+      - name: Ruff format check
+        run: python3.15 -m ruff format --check
+      - name: Strict mypy
+        run: python3.15 -m mypy --strict src/aegis
+      - name: No comments check
+        run: python3.15 scripts/check_no_comments.py
+      - name: Full suite
+        run: python3.15 -m pytest tests/ -q

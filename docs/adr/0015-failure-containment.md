@@ -6,7 +6,7 @@ Accepted (2026-12-09). First implementation decision for the Failure Containment
 
 ## Context
 
-Human Elevation shipped in v0.8.0. The three subsequent patches tightened authority and evidence binding, simplified mediator error handling, and documented the implementation. Failure Containment follows Human Elevation in the accepted sequence. [Release history](../CHANGELOG.md) · [ADR-0009](0009-roadmap-realignment.md)
+Human Elevation shipped in v0.8.0. The three subsequent patches tightened authority and evidence binding, simplified mediator error handling, and documented the implementation. Failure Containment follows Human Elevation in the accepted sequence. [Release history](../../CHANGELOG.md) · [ADR-0009](0009-roadmap-realignment.md)
 
 INV-007 requires the gateway to stop when required evidence is unavailable. Before this change, the boundary could invoke the mediator immediately after an allow decision. The caller could construct and persist the evidence afterward. The existing post-execution storage failure test deliberately verifies that a completed create still stands if recording its result fails. The uncovered case is a store that is already unavailable when execution is about to begin. [INV-007](../INVARIANTS.md#inv-007-repository-affecting-actions-fail-closed) · [Boundary](../../src/aegis/boundary.py) · [Execution evidence tests](../../tests/test_execution_evidence.py)
 

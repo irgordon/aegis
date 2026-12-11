@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted for v0.18.0 after the verified post-sync full suite passed all 305 tests. [Release verification](../CHANGELOG.md#0180---2026-12-09)
+Accepted for v0.18.0 after the verified post-sync full suite passed all 305 tests. [Release verification](../../CHANGELOG.md#0180---2026-12-09)
 
 ## Context
 

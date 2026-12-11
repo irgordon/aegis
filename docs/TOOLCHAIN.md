@@ -16,3 +16,10 @@ Checked 2026-12-08.
 - Start from the current release with no known unpatched vulnerabilities. When a security release supersedes a pin, the pin moves — by ADR, with the changelog incremented.
 - The system Python (3.12.3) is not the AEGIS interpreter. AEGIS work uses `python3.15` only.
 - Verify with `scripts/check_toolchain.sh` before starting work in a fresh environment.
+
+## Restore before the pin check
+
+In a fresh environment, restore the pinned toolchain first, then run the pin check. The pin check verifies the pins; it is never bypassed, edited, or waived to match whatever tools happen to be installed.
+
+- Local: the restore step (`~/workspace/tools/restore-links.sh`) recreates the `/usr/local/bin/python3.15` link to the pinned Python build and confirms the pinned Bash build is in place. The recurring case is a VM replacement, which drops the symlink: `python3.15` is then missing or resolves to the wrong interpreter until the link is restored. Restore first, then `bash scripts/check_toolchain.sh` must pass before any AEGIS work or gate run.
+- CI: a clean runner has neither pin. The workflow restores both by building them from the official source tarballs recorded above — Python 3.15.3 onto `PATH` as `python3.15`, Bash 5.3.20 with `AEGIS_BASH` pointing at the built binary (the pin check's default Bash path is the local workspace layout and exists on no runner) — and only then runs the pin check, followed by the remaining gates. See `.github/workflows/ci.yml`.

@@ -7,28 +7,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Restore pinned Python 3.15.3
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSLO https://www.python.org/ftp/python/3.15.3/Python-3.15.3.tgz
-          tar -xzf Python-3.15.3.tgz
-          cd Python-3.15.3
-          ./configure --prefix="$RUNNER_TEMP/tools/python-3.15.3"
-          make -j"$(nproc)"
-          make install
-          echo "$RUNNER_TEMP/tools/python-3.15.3/bin" >> "$GITHUB_PATH"
-      - name: Restore pinned Bash 5.3.20
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSLO https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz
-          tar -xzf bash-5.3.tar.gz
-          cd bash-5.3
-          for patch in $(seq -f '%03g' 1 20); do
-            curl -fsSL "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-$patch" | patch -p0
-          done
-          ./configure --prefix="$RUNNER_TEMP/tools/bash-5.3.20"
-          make -j"$(nproc)"
-          make install
+      - name: Restore pinned toolchain
+        run: bash scripts/restore_toolchain.sh all
       - name: Pin check
         env:
           AEGIS_BASH: ${{ runner.temp }}/tools/bash-5.3.20/bin/bash

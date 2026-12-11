@@ -50,6 +50,8 @@ AEGIS is at v1.0.2 (ADR-0038), a CI-only patch. v1.0.1 was Accepted on its local
 
 AEGIS is at v1.0.3 (ADR-0039), a durability fix in evidence publication. Before it, publishing a record synced the shard directory but never the store root holding the new shard entry, so a power loss could lose a record after `STORED` was returned. Publication now syncs the store root before the file is written and renamed, and again as part of the identical-bytes path, so no `STORED` or `ALREADY_PRESENT` receipt is returned unless every directory sync in the order completed; a sync failure returns `STORAGE_FAILURE`. The guarantee applies beneath an already durably established store root.
 
+AEGIS is at v1.0.4 (ADR-0040), a CI-only patch making the toolchain restore verified. The restore script downloads the Python and Bash source archives and all 20 Bash patches to files in a fresh staging directory, checks the checksum manifest for completeness, verifies every artifact against its pinned SHA-256 digest, and only then extracts, patches, and builds; verification is part of the build path, so a wrong digest stops the workflow before the artifact is used and before any gate runs. No behavior change.
+
 ## Requests, policy, and execution
 
 | Module | Class | Purpose and functions |

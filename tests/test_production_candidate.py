@@ -50,7 +50,7 @@ ADR_INVENTORY = {
     "0038-ci-step-env.md": "Accepted",
     "0039-publication-durability.md": "Accepted",
     "0040-verified-ci-restore.md": "Accepted",
-    "0041-protected-dependency-changes.md": "Proposed",
+    "0041-protected-dependency-changes.md": "Accepted",
     "0042-implement-protected-dependency-changes.md": "Accepted",
     "0043-atomic-first-publication.md": "Accepted",
     "0044-release-gate-adr-inventory.md": "Accepted",

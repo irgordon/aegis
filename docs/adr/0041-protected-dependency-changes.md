@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed for operator design approval against v1.0.4, commit `24f2c72e8f777aa4a74952d7b2b03c52bf1b2879`. Implementation, implementation file scope, release version, and acceptance evidence require a separate ADR.
+Accepted (2026-12-12). The operator adopts this design as written, in the corrected text on `main` at commit `24683f3766dd55dd58ecdc160a1b0328106942f6`, SHA-256 `7b139134958607374c8cc30c0c57af77eb57fe92e3c82a5e99f663a6aa2f085a`. This is a present-day adoption of the corrected text; the provenance of the original line-61 substitution remains unverified, as recorded in ADR-0042. Implementation was specified and accepted separately in ADR-0042.
 
 ## Context and authority
 

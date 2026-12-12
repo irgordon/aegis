@@ -44,13 +44,15 @@ the declared status was never parsed.
    `## Status` section's value is likewise read outside them.
    A mention of "Accepted" elsewhere in the document cannot
    satisfy the gate.
-4. **Expected statuses.** 0001–0040 Accepted, 0041 Proposed,
-   0042–0044 Accepted. ADR-0041 is
-   expected-Proposed by design: it is the operator's design ADR
-   whose implementation ADR-0042 records, so the gate requires
-   it present and Proposed — silently accepting or deleting it
-   fails the gate like any other deviation. ADR-0044 was included as Proposed during review. Its declaration
-   and inventory entry advanced to Accepted together.
+4. **Expected statuses.** 0001–0045 Accepted. When ADR-0044
+   was accepted, the inventory required ADR-0041 to be present
+   and Proposed. On 2026-12-12, the operator adopted the
+   corrected ADR-0041 design, and its declaration and inventory
+   entry changed to Accepted together. The gate continues to
+   reject a missing ADR or a status that differs from the
+   inventory. ADR-0044 was included as Proposed during review.
+   Its declaration and inventory entry advanced to Accepted
+   together.
 
 ## Alternatives considered
 

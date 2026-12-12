@@ -10,13 +10,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_release_gate() -> None:
-    assert aegis.__version__ == "1.1.0"
+    assert aegis.__version__ == "1.1.1"
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "1.1.0"' in pyproject
+    assert 'version = "1.1.1"' in pyproject
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v1.1.0" in readme
+    assert "v1.1.1" in readme
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [1.1.0]" in changelog
+    assert "## [1.1.1]" in changelog
     adr_dir = ROOT / "docs" / "adr"
     for path in sorted(adr_dir.glob("*.md")):
         match = re.match(r"(\d{4})-", path.name)
@@ -26,7 +26,7 @@ def test_release_gate() -> None:
         assert "Accepted" in head, path.name
         assert "Proposed" not in head, path.name
     wiki = (ROOT / "docs" / "wiki" / "README.md").read_text(encoding="utf-8")
-    assert "AEGIS is at v1.1.0" in wiki
+    assert "AEGIS is at v1.1.1" in wiki
     assert "released" in wiki
 
 

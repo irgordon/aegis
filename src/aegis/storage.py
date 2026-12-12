@@ -154,18 +154,10 @@ class FileSystemEvidenceStore:
         path = self._path_for(hex_digest)
         try:
             if path.exists():
-                existing = path.read_bytes()
-                if existing == data:
-                    _sync_directory(path.parent)
-                    _sync_directory(self._root)
-                    return PutResult(StoreStatus.ALREADY_PRESENT, record.record_id)
-                return PutResult(
-                    StoreStatus.INTEGRITY_CONFLICT,
-                    record.record_id,
-                    "existing bytes under this identifier differ; refusing to overwrite",
-                )
-            self._publish(path, data)
-            return PutResult(StoreStatus.STORED, record.record_id)
+                return self._existing_result(path, data, record.record_id)
+            if self._publish(path, data):
+                return PutResult(StoreStatus.STORED, record.record_id)
+            return self._existing_result(path, data, record.record_id)
         except OSError as err:
             return PutResult(
                 StoreStatus.STORAGE_FAILURE,
@@ -200,18 +192,65 @@ class FileSystemEvidenceStore:
             )
         return GetResult(StoreStatus.STORED, record_id, data)
 
-    def _publish(self, path: Path, data: bytes) -> None:
+    def _existing_result(self, path: Path, data: bytes, record_id: str) -> PutResult:
+        """The result for a record whose final name is already present.
+
+        One path serves a record present before publication and a
+        record whose name a concurrent publisher won (ADR-0043).
+        Identical bytes are ALREADY_PRESENT once the shard and the
+        store root are durably synced; differing bytes are an
+        integrity conflict, and the existing file is preserved.
+        """
+        existing = path.read_bytes()
+        if existing == data:
+            _sync_directory(path.parent)
+            _sync_directory(self._root)
+            return PutResult(StoreStatus.ALREADY_PRESENT, record_id)
+        return PutResult(
+            StoreStatus.INTEGRITY_CONFLICT,
+            record_id,
+            "existing bytes under this identifier differ; refusing to overwrite",
+        )
+
+    def _publish(self, path: Path, data: bytes) -> bool:
+        """Publish a new record atomically, or report a lost race (ADR-0043).
+
+        The ADR-0039 order holds: sync the store root, write and
+        fsync the temporary file in the shard, then link it to the
+        final name. The link is the atomic step — it creates the
+        name or fails with FileExistsError, so exactly one caller
+        can win the link for a new record, however many call
+        concurrently on this store instance, and at most one caller
+        receives STORED: if the winner's cleanup or shard sync
+        fails, that caller receives STORAGE_FAILURE and zero
+        callers receive STORED. Removing the temporary name is a
+        required step, not housekeeping: its failure propagates on
+        the published and lost-race paths alike. Only when
+        publication itself has already failed is cleanup
+        best-effort, so the original diagnostic is preserved. There
+        is no fallback to os.replace: a name that already exists is
+        never overwritten by publication.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         _sync_directory(self._root)
         fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+        published = False
         try:
             with os.fdopen(fd, "wb") as tmp:
                 tmp.write(data)
                 tmp.flush()
                 os.fsync(tmp.fileno())
-            os.replace(tmp_name, path)
+            try:
+                os.link(tmp_name, path)
+                published = True
+            except FileExistsError:
+                pass
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(tmp_name)
             raise
+        os.unlink(tmp_name)
+        if not published:
+            return False
         _sync_directory(path.parent)
+        return True

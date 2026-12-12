@@ -1,0 +1,29 @@
+ADR-0042 v1.1.0 acceptance-package gate (trace + invariants + fail-without-fix) — 2026-12-12T02:58:46Z
+== pin check ==
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+exit=0
+== pytest ==
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 59%]
+........................................................................ [ 79%]
+........................................................................ [ 98%]
+....                                                                     [100%]
+364 passed in 1.72s
+exit=0
+== ruff check ==
+All checks passed!
+exit=0
+== ruff format --check ==
+111 files already formatted
+exit=0
+== mypy --strict ==
+Success: no issues found in 17 source files
+exit=0
+== no comments ==
+Comment check passed: no comments in executable source.
+exit=0
+== lifecycle trace ==
+TRACE RESULT: ALL STEPS PASS

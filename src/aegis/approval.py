@@ -12,11 +12,12 @@ structure alone is not authenticity.
 """
 
 import hashlib
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, fields
 from datetime import UTC, datetime
 from enum import StrEnum
 
 from aegis.api import ToolCallRequest
+from aegis.boundary_detector import ProtectedVerdict
 from aegis.engine import PolicyBundle
 from aegis.escalation import AssembledEscalation, build_escalation
 from aegis.evidence import canonical_json
@@ -130,6 +131,14 @@ class ApprovalScope:
         }
 
 
+_PROTECTED_BINDING_FIELDS = (
+    "protected_rule_id",
+    "protected_path",
+    "protected_checked_digest",
+    "protected_proposed_digest",
+)
+
+
 @dataclass(frozen=True)
 class ApprovalArtifact:
     approval_id: str
@@ -141,6 +150,10 @@ class ApprovalArtifact:
     approval_scope: ApprovalScope
     issued_at: datetime
     expires_at: datetime | None
+    protected_rule_id: str | None = None
+    protected_path: str | None = None
+    protected_checked_digest: str | None = None
+    protected_proposed_digest: str | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -153,6 +166,11 @@ class ApprovalArtifact:
             value = getattr(self, name)
             if not isinstance(value, str) or not value:
                 raise ValueError(name + " must be a non-empty string")
+        binding = [getattr(self, name) for name in _PROTECTED_BINDING_FIELDS]
+        if any(value is not None for value in binding) and not all(
+            isinstance(value, str) and value for value in binding
+        ):
+            raise ValueError("a protected binding must carry rule identity, path, and both digests")
         if not isinstance(self.disposition, str) or self.disposition not in _DISPOSITIONS:
             raise ValueError("disposition must be approved or denied")
         if not isinstance(self.approval_scope, ApprovalScope):
@@ -164,9 +182,20 @@ class ApprovalArtifact:
 
     @classmethod
     def _from_state(cls, data: object, *, wire: bool) -> ApprovalArtifact:
-        if not isinstance(data, dict) or set(data) != {field.name for field in fields(cls)}:
+        if not isinstance(data, dict):
+            raise ValueError("approval artifact must have exactly the approval fields")
+        all_fields = {field.name for field in fields(cls)}
+        required = {
+            field.name
+            for field in fields(cls)
+            if field.default is MISSING and field.default_factory is MISSING
+        }
+        keys = set(data)
+        if not required <= keys <= all_fields:
             raise ValueError("approval artifact must have exactly the approval fields")
         values = dict(data)
+        for name in all_fields - keys:
+            values[name] = None
         if wire:
             values["approval_scope"] = ApprovalScope.from_dict(values["approval_scope"])
         for name in ("issued_at", "expires_at"):
@@ -207,6 +236,7 @@ class ApprovalStatus(StrEnum):
     SCOPE_MISMATCH = "scope_mismatch"
     SCOPE_EXCEEDS_TASK_SCOPE = "scope_exceeds_task_scope"
     UNAUTHORIZED_SOURCE = "unauthorized_source"
+    PROTECTED_MISMATCH = "protected_mismatch"
 
 
 @dataclass(frozen=True)
@@ -257,6 +287,18 @@ def validate_approval(
         return ApprovalValidation(ApprovalStatus.EXPIRED, approval_id)
     if artifact.request_fingerprint != decision.request_fingerprint:
         return ApprovalValidation(ApprovalStatus.FINGERPRINT_MISMATCH, approval_id)
+    protected = decision.protected
+    if (
+        protected is not None
+        and protected.verdict is ProtectedVerdict.PROTECTED
+        and (
+            artifact.protected_rule_id != protected.rule_id
+            or artifact.protected_path != protected.path
+            or artifact.protected_checked_digest != protected.checked_digest
+            or artifact.protected_proposed_digest != protected.proposed_digest
+        )
+    ):
+        return ApprovalValidation(ApprovalStatus.PROTECTED_MISMATCH, approval_id)
     try:
         current = build_escalation(
             request, decision, bundle, deadline=escalation.escalation.deadline
@@ -318,6 +360,10 @@ class ApprovalRecord:
     validation_status: str
     evaluation_time: str
     reevaluation_outcome: str | None
+    protected_rule_id: str | None = None
+    protected_path: str | None = None
+    protected_checked_digest: str | None = None
+    protected_proposed_digest: str | None = None
 
     def content(self) -> dict[str, object]:
         return {
@@ -336,6 +382,16 @@ class ApprovalRecord:
             "validation_status": self.validation_status,
             "evaluation_time": self.evaluation_time,
             "reevaluation_outcome": self.reevaluation_outcome,
+            **(
+                {
+                    "protected_rule_id": self.protected_rule_id,
+                    "protected_path": self.protected_path,
+                    "protected_checked_digest": self.protected_checked_digest,
+                    "protected_proposed_digest": self.protected_proposed_digest,
+                }
+                if self.protected_rule_id is not None
+                else {}
+            ),
         }
 
     def canonical_bytes(self) -> bytes:
@@ -374,6 +430,10 @@ def build_approval_record(
             validation_status=validation.status.value,
             evaluation_time=_format_utc(evaluation_time),
             reevaluation_outcome=reevaluation_outcome,
+            protected_rule_id=artifact.protected_rule_id,
+            protected_path=artifact.protected_path,
+            protected_checked_digest=artifact.protected_checked_digest,
+            protected_proposed_digest=artifact.protected_proposed_digest,
         )
 
     probe = make("")

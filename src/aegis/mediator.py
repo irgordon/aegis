@@ -11,15 +11,23 @@ separate concern, outside this module.
 """
 
 import errno
+import fcntl
 import hashlib
 import os
 import stat
-from contextlib import ExitStack
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
 from aegis.api import ToolCallRequest
+from aegis.boundary_detector import (
+    ProtectedAction,
+    ProtectedAssessment,
+    detect,
+    digest_bytes,
+)
 from aegis.engine import request_fingerprint
 from aegis.evidence import build_record
 from aegis.operation_provider import OperationIntent
@@ -46,6 +54,14 @@ class ExecutionStatus(Enum):
     EXECUTION_FAILURE = "execution_failure"
     UNSUPPORTED_TOOL = "unsupported_tool"
     INVALID_PARAMS = "invalid_params"
+
+
+@dataclass(frozen=True)
+class InspectedTarget:
+    """One inspected repository target: its bytes and filesystem identity."""
+
+    data: bytes
+    identity: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -171,18 +187,114 @@ class RepositoryMediator:
                 f"task scope does not grant this operation on {normalized!r}",
                 normalized,
             )
+        assessment = decision.protected
+        guarded = assessment is not None and tool in (WRITE_TOOL, CREATE_TOOL)
+        with self._repository_lock() if guarded else nullcontext():
+            if guarded and assessment is not None:
+                failure = self._revalidate_assessment(normalized, content, assessment)
+                if failure is not None:
+                    return reject(
+                        ExecutionStatus.TARGET_CONFLICT,
+                        "protected change revalidation failed: "
+                        f"{failure}; a fresh check is required",
+                        normalized,
+                    )
+            try:
+                result = self._perform(tool, normalized, granted, content, decision)
+                return replace(result, operation_id=operation_id)
+            except (OSError, ValueError) as err:
+                status = ExecutionStatus.EXECUTION_FAILURE
+                if isinstance(err, OSError) and err.errno == errno.ELOOP:
+                    status = ExecutionStatus.CONTAINMENT_VIOLATION
+                elif isinstance(err, (FileExistsError, IsADirectoryError)) or (
+                    isinstance(err, FileNotFoundError) and tool == READ_TOOL
+                ):
+                    status = ExecutionStatus.TARGET_CONFLICT
+                return reject(status, f"{type(err).__name__}: {err}", normalized)
+
+    def inspect(self, normalized: str) -> InspectedTarget | None:
+        """The current bytes and identity of one repository target, or None.
+
+        Read-only inspection for protected-change detection (ADR-0042).
+        Any failure — missing target, non-regular file, a symlink
+        anywhere in the path, an unreadable file — returns None, which
+        the detector treats as indeterminate and therefore fail closed.
+        The identity is the opened file's device and inode, so a
+        same-content replacement is distinguishable from the inspected
+        file itself.
+        """
+        *directories, name = normalized.split("/")
+        directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         try:
-            result = self._perform(tool, normalized, granted, content, decision)
-            return replace(result, operation_id=operation_id)
-        except (OSError, ValueError) as err:
-            status = ExecutionStatus.EXECUTION_FAILURE
-            if isinstance(err, OSError) and err.errno == errno.ELOOP:
-                status = ExecutionStatus.CONTAINMENT_VIOLATION
-            elif isinstance(err, (FileExistsError, IsADirectoryError)) or (
-                isinstance(err, FileNotFoundError) and tool == READ_TOOL
-            ):
-                status = ExecutionStatus.TARGET_CONFLICT
-            return reject(status, f"{type(err).__name__}: {err}", normalized)
+            with ExitStack() as stack:
+                parent = os.open(self._root, directory_flags)
+                stack.callback(os.close, parent)
+                for segment in directories:
+                    child = os.open(segment, directory_flags, dir_fd=parent)
+                    stack.callback(os.close, child)
+                    parent = child
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+                stack.callback(os.close, fd)
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode):
+                    return None
+                with os.fdopen(fd, "rb", closefd=False) as handle:
+                    data = handle.read()
+                return InspectedTarget(data=data, identity=(info.st_dev, info.st_ino))
+        except OSError, ValueError:
+            return None
+
+    @contextmanager
+    def _repository_lock(self) -> Iterator[None]:
+        """An exclusive lock on the repository, held across a guarded write.
+
+        The lock file sits beside the repository root, the pattern the
+        evidence store uses; it serializes mediated access to the root
+        so the revalidation and the mutation it guards are one atomic
+        interval for every mediated caller (ADR-0042).
+        """
+        lock_path = self._root.parent / (self._root.name + ".lock")
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o666)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def _revalidate_assessment(
+        self, normalized: str, content: str | None, assessment: ProtectedAssessment
+    ) -> str | None:
+        """Re-establish the assessed change under the lock (ADR-0042).
+
+        Every configured write is guarded, ordinary or protected: the
+        decision was made against an inspected snapshot, and the
+        mutation is only sound against that same snapshot. Returns
+        None when the target is still the inspected file, with the
+        inspected bytes, and the detector still reports the assessed
+        verdict for the proposed bytes; otherwise a description of
+        the first failed comparison, in order: re-read, identity,
+        checked digest, proposed digest, detector re-run.
+        """
+        current = self.inspect(normalized)
+        if current is None:
+            return "the target cannot be re-read under the repository lock"
+        if assessment.checked_identity is None:
+            return "no target identity was captured at inspection"
+        if current.identity != assessment.checked_identity:
+            return "the target was replaced after inspection (identity mismatch)"
+        if digest_bytes(current.data) != assessment.checked_digest:
+            return "the target changed after inspection (checked digest mismatch)"
+        if content is None or digest_bytes(content.encode("utf-8")) != assessment.proposed_digest:
+            return "the proposed bytes differ from the assessed proposed digest"
+        recheck = detect(
+            current.data,
+            content.encode("utf-8"),
+            ProtectedAction(assessment.path, assessment.field, assessment.rule_id),
+        )
+        if recheck.verdict is not assessment.verdict:
+            return "the re-run detector no longer reports the assessed verdict"
+        return None
 
     @staticmethod
     def _required_permission(tool: str, exists: bool) -> Permission:

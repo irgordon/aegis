@@ -1,0 +1,262 @@
+ADR-0042 v1.1.0 acceptance gate — 2026-12-12T01:25:19Z
+== pin check ==
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+exit=0
+== pytest ==
+........................................................................ [ 20%]
+........................................................................ [ 41%]
+........................................................................ [ 62%]
+........................................................................ [ 82%]
+...........................................................              [100%]
+347 passed in 1.96s
+exit=0
+== ruff check ==
+SIM102 Use a single `if` statement instead of nested `if` statements
+   --> src/aegis/approval.py:170:9
+    |
+168 |                   raise ValueError(name + " must be a non-empty string")
+169 |           binding = [getattr(self, name) for name in _PROTECTED_BINDING_FIELDS]
+170 | /         if any(value is not None for value in binding):
+171 | |             if not all(isinstance(value, str) and value for value in binding):
+    | |______________________________________________________________________________^
+172 |                   raise ValueError(
+173 |                       "a protected binding must carry rule identity, path, and both digests"
+    |
+help: Combine `if` statements using `and`
+
+SIM102 Use a single `if` statement instead of nested `if` statements
+   --> src/aegis/approval.py:292:5
+    |
+290 |       if artifact.request_fingerprint != decision.request_fingerprint:
+291 |           return ApprovalValidation(ApprovalStatus.FINGERPRINT_MISMATCH, approval_id)
+292 | /     if protected is not None and protected.verdict is ProtectedVerdict.PROTECTED:
+293 | |         if (
+294 | |             artifact.protected_rule_id != protected.rule_id
+295 | |             or artifact.protected_path != protected.path
+296 | |             or artifact.protected_checked_digest != protected.checked_digest
+297 | |             or artifact.protected_proposed_digest != protected.proposed_digest
+298 | |         ):
+    | |__________^
+299 |               return ApprovalValidation(ApprovalStatus.PROTECTED_MISMATCH, approval_id)
+300 |       try:
+    |
+help: Combine `if` statements using `and`
+    |
+291 |         return ApprovalValidation(ApprovalStatus.FINGERPRINT_MISMATCH, approval_id)
+    -     if protected is not None and protected.verdict is ProtectedVerdict.PROTECTED:
+    -         if (
+    -             artifact.protected_rule_id != protected.rule_id
+    -             or artifact.protected_path != protected.path
+    -             or artifact.protected_checked_digest != protected.checked_digest
+    -             or artifact.protected_proposed_digest != protected.proposed_digest
+    -         ):
+    -             return ApprovalValidation(ApprovalStatus.PROTECTED_MISMATCH, approval_id)
+292 +     if protected is not None and protected.verdict is ProtectedVerdict.PROTECTED and (
+293 +         artifact.protected_rule_id != protected.rule_id
+294 +         or artifact.protected_path != protected.path
+295 +         or artifact.protected_checked_digest != protected.checked_digest
+296 +         or artifact.protected_proposed_digest != protected.proposed_digest
+297 +     ):
+298 +         return ApprovalValidation(ApprovalStatus.PROTECTED_MISMATCH, approval_id)
+299 |     try:
+    |
+note: This is an unsafe fix and may change runtime behavior
+
+E501 Line too long (101 > 100)
+   --> src/aegis/engine.py:232:101
+    |
+230 |             if key in seen:
+231 |                 raise ValueError(
+232 |                     f"duplicate protected action for path {action.path!r} and field {action.field!r}"
+    |                                                                                                     ^
+233 |                 )
+234 |             seen.add(key)
+    |
+
+Found 3 errors.
+1 unsafe fix available with `--fix --unsafe-fixes`.
+exit=1
+== ruff format --check ==
+unformatted: File would be reformatted
+  --> src/aegis/boundary_detector.py:55:12
+   |
+54 |         parsed = tomllib.loads(data.decode("utf-8"))
+   -     except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+55 +     except UnicodeDecodeError, tomllib.TOMLDecodeError:
+56 |         return None
+   |
+
+unformatted: File would be reformatted
+   --> src/aegis/mediator.py:236:16
+    |
+235 |                     return handle.read()
+    -         except (OSError, ValueError):
+236 +         except OSError, ValueError:
+237 |             return None
+    |
+
+unformatted: File would be reformatted
+  --> tests/test_boundary_detector.py:32:32
+   |
+31 | def test_added_dependency_is_protected() -> None:
+   -     proposed = CHECKED.replace(
+   -         b'"ruff==0.17.6"]', b'"ruff==0.17.6", "mypy==2.4.1"]'
+   -     )
+32 +     proposed = CHECKED.replace(b'"ruff==0.17.6"]', b'"ruff==0.17.6", "mypy==2.4.1"]')
+33 |     assert verdict(CHECKED, proposed) is ProtectedVerdict.PROTECTED
+--------------------------------------------------------------------------------
+54 |     proposed = (
+   -         b"# a comment\n[project]\nname = \"aegis\"\ndescription = \"old\"\n"
+   -         b"dependencies = [\n    \"requests>=2.0\",\n    \"ruff==0.17.6\",\n]\n"
+55 +         b'# a comment\n[project]\nname = "aegis"\ndescription = "old"\n'
+56 +         b'dependencies = [\n    "requests>=2.0",\n    "ruff==0.17.6",\n]\n'
+57 |     )
+   |
+
+unformatted: File would be reformatted
+  --> tests/test_protected_dependency_changes.py:19:26
+   |
+18 | RULE_ID = "protected-dependency-change"
+   - ACTION = ProtectedAction(
+   -     path="pyproject.toml", field="[project].dependencies", rule_id=RULE_ID
+   - )
+19 + ACTION = ProtectedAction(path="pyproject.toml", field="[project].dependencies", rule_id=RULE_ID)
+20 |
+--------------------------------------------------------------------------------
+52 |
+   - CHECKED = (
+   -     '[project]\nname = "aegis"\ndescription = "old"\ndependencies = ["requests>=2.0"]\n'
+   - )
+53 + CHECKED = '[project]\nname = "aegis"\ndescription = "old"\ndependencies = ["requests>=2.0"]\n'
+54 | PROPOSED = CHECKED.replace("requests>=2.0", "requests>=3.0")
+   |
+
+4 files would be reformatted, 106 files already formatted
+exit=1
+== mypy --strict ==
+src/aegis/engine.py:229: error: Incompatible types in assignment (expression has type "tuple[str, str]", variable has type "str")  [assignment]
+src/aegis/engine.py:230: error: Non-overlapping container check (element type: "str", container item type: "tuple[str, str]")  [comparison-overlap]
+src/aegis/engine.py:234: error: Argument 1 to "add" of "set" has incompatible type "str"; expected "tuple[str, str]"  [arg-type]
+src/aegis/engine.py:258: error: Incompatible types in assignment (expression has type "list[dict[str, str]]", target has type "dict[str, Any]")  [assignment]
+Found 4 errors in 1 file (checked 17 source files)
+exit=1
+== no comments ==
+Comment check passed: no comments in executable source.
+exit=0
+== gate rerun after format/mypy fixes — 2026-12-12T01:25:40Z ==
+== pin check ==
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+exit=0
+== pytest ==
+........................................................................ [ 20%]
+........................................................................ [ 41%]
+........................................................................ [ 62%]
+........................................................................ [ 82%]
+...........................................................              [100%]
+347 passed in 1.93s
+exit=0
+== ruff check ==
+SIM102 Use a single `if` statement instead of nested `if` statements
+   --> src/aegis/approval.py:170:9
+    |
+168 |                   raise ValueError(name + " must be a non-empty string")
+169 |           binding = [getattr(self, name) for name in _PROTECTED_BINDING_FIELDS]
+170 | /         if any(value is not None for value in binding):
+171 | |             if not all(isinstance(value, str) and value for value in binding):
+    | |______________________________________________________________________________^
+172 |                   raise ValueError(
+173 |                       "a protected binding must carry rule identity, path, and both digests"
+    |
+help: Combine `if` statements using `and`
+
+SIM102 Use a single `if` statement instead of nested `if` statements
+   --> src/aegis/approval.py:292:5
+    |
+290 |       if artifact.request_fingerprint != decision.request_fingerprint:
+291 |           return ApprovalValidation(ApprovalStatus.FINGERPRINT_MISMATCH, approval_id)
+292 | /     if protected is not None and protected.verdict is ProtectedVerdict.PROTECTED:
+293 | |         if (
+294 | |             artifact.protected_rule_id != protected.rule_id
+295 | |             or artifact.protected_path != protected.path
+296 | |             or artifact.protected_checked_digest != protected.checked_digest
+297 | |             or artifact.protected_proposed_digest != protected.proposed_digest
+298 | |         ):
+    | |__________^
+299 |               return ApprovalValidation(ApprovalStatus.PROTECTED_MISMATCH, approval_id)
+300 |       try:
+    |
+help: Combine `if` statements using `and`
+    |
+291 |         return ApprovalValidation(ApprovalStatus.FINGERPRINT_MISMATCH, approval_id)
+    -     if protected is not None and protected.verdict is ProtectedVerdict.PROTECTED:
+    -         if (
+    -             artifact.protected_rule_id != protected.rule_id
+    -             or artifact.protected_path != protected.path
+    -             or artifact.protected_checked_digest != protected.checked_digest
+    -             or artifact.protected_proposed_digest != protected.proposed_digest
+    -         ):
+    -             return ApprovalValidation(ApprovalStatus.PROTECTED_MISMATCH, approval_id)
+292 +     if protected is not None and protected.verdict is ProtectedVerdict.PROTECTED and (
+293 +         artifact.protected_rule_id != protected.rule_id
+294 +         or artifact.protected_path != protected.path
+295 +         or artifact.protected_checked_digest != protected.checked_digest
+296 +         or artifact.protected_proposed_digest != protected.proposed_digest
+297 +     ):
+298 +         return ApprovalValidation(ApprovalStatus.PROTECTED_MISMATCH, approval_id)
+299 |     try:
+    |
+note: This is an unsafe fix and may change runtime behavior
+
+E501 Line too long (101 > 100)
+   --> src/aegis/engine.py:232:101
+    |
+230 |             if action_key in seen:
+231 |                 raise ValueError(
+232 |                     f"duplicate protected action for path {action.path!r} and field {action.field!r}"
+    |                                                                                                     ^
+233 |                 )
+234 |             seen.add(action_key)
+    |
+
+Found 3 errors.
+1 unsafe fix available with `--fix --unsafe-fixes`.
+exit=1
+== ruff format --check ==
+110 files already formatted
+exit=0
+== mypy --strict ==
+Success: no issues found in 17 source files
+exit=0
+== no comments ==
+Comment check passed: no comments in executable source.
+exit=0
+== acceptance gate — 2026-12-12T01:25:56Z ==
+== pin check ==
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+exit=0
+== pytest ==
+........................................................................ [ 20%]
+........................................................................ [ 41%]
+........................................................................ [ 62%]
+........................................................................ [ 82%]
+...........................................................              [100%]
+347 passed in 1.66s
+exit=0
+== ruff check ==
+All checks passed!
+exit=0
+== ruff format --check ==
+110 files already formatted
+exit=0
+== mypy --strict ==
+Success: no issues found in 17 source files
+exit=0
+== no comments ==
+Comment check passed: no comments in executable source.
+exit=0

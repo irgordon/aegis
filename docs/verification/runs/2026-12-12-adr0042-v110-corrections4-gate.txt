@@ -1,0 +1,30 @@
+ADR-0042 remains Proposed. Local pre-commit review against 24f2c72.
+
+Before source changes: pin check passed; boundary, execution evidence, architecture,
+protected dependency tests and known policy hash: 73 passed.
+Extended tests against the submitted v2 source: 5 failed, 1 passed.
+T2 reconciliation raised on its original handle. T1 historical retry invoked the
+mediator on a controlled NO_EXECUTION proof. Direct construction accepted an
+invalid path and empty rule ID. Explicit null was accepted by the loader.
+After correction: protected and boundary tests passed. Full gate follows.
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+All checks passed!
+111 files already formatted
+Success: no issues found in 17 source files
+Comment check passed: no comments in executable source.
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 58%]
+........................................................................ [ 78%]
+........................................................................ [ 98%]
+.......                                                                  [100%]
+367 passed in 0.80s
+1 PENDING, original bytes intact sha256:c281311cf2e4cf57f9d6f17c43cd52fb3284f6971d55fccdff9f98c0227da1c7 sha256:1e850712b9daba26c602eb945fc2b19a78f721f881900ddfc694602b9925c6c0 {'added': ['requests>=3.0'], 'approval_id': None, 'checked_digest': 'sha256:a180b680d8752f0811d67e51ec3973002dfd64082bd3c96eaa3d4e3455889b48', 'decision_record_id': 'sha256:c281311cf2e4cf57f9d6f17c43cd52fb3284f6971d55fccdff9f98c0227da1c7', 'detail': None, 'field': '[project].dependencies', 'path': 'pyproject.toml', 'proposed_digest': 'sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f', 'record_kind': 'protected_assessment', 'removed': ['requests>=2.0'], 'request_fingerprint': 'sha256:16d6d1a7a12ceddb5a49f6baf66ffb53526b8d52b1069ed63da36560e16d11da', 'rule_id': 'protected-dependency-change', 'schema_version': '1', 'verdict': 'protected'}
+2 COMMITTED e29915d7ce35425ea24ca56f4497736c.sha256:da8ece6414600acb862743539fd9ff19d7c7a31bbec5af5d28b98b1f53c33bf6 sha256:22b4239d325c57e3f9231a2eb425933de5ae6f825d726b1ef6a6ecfd46a0b36e sha256:a1aa70dd2198be3d1548cf89d200c3f24e4071d81bc79a5a30e88d6752c26af6
+3 reconcile committed sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f 78 mediator_invoked=False
+4 retry committed sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f 78 mediator_invoked=False
+5 rejected different handle bd1befdb80cb40d2ac56c437a8a51069.sha256:bfb948207294c37fe594879e72e88da0ec24d6d13abfe3716d56c08cf0833c47 operation ID does not match the repository, request, decision and effective scope
+6 COMMITTED then UNKNOWN, provider queried; bytes intact sha256:0b3dc3d9c9c7e088a5aaec7c24288ad37e3465cee8a861fe877a35170718798a sha256:244793d936d801275002b62ec5828733334736b08ab84deb92522ed9d5bd8759 sha256:4bd9c9f05345cfd858d70889992ed7521252fc101f26ec4470af21f57a56c601 {'added': [], 'approval_id': None, 'checked_digest': 'sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f', 'decision_record_id': 'sha256:0b3dc3d9c9c7e088a5aaec7c24288ad37e3465cee8a861fe877a35170718798a', 'detail': None, 'field': '[project].dependencies', 'path': 'pyproject.toml', 'proposed_digest': 'sha256:ed9657450d3db0a982deadad5089392f5e033ae202efdfcc58b2dd9f85d7b19a', 'record_kind': 'protected_assessment', 'removed': [], 'request_fingerprint': 'sha256:37892bbf2370f6306b9bef2e80b9470800a4b6175441648f89f20d0e0351d26c', 'rule_id': 'protected-dependency-change', 'schema_version': '1', 'verdict': 'ordinary'}
+TRACE RESULT: ALL STEPS PASS

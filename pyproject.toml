@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aegis"
-version = "1.0.4"
+version = "1.1.0"
 description = "AEGIS — a constrained mediation layer between an LLM and an authoritative software repository."
 readme = "README.md"
 license = "MIT"

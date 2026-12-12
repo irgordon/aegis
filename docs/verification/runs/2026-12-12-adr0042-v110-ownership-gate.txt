@@ -1,0 +1,30 @@
+ADR-0042 Proposed. Protected rule ownership review.
+Before editing: toolchain pins and 27 related tests passed.
+Extended existing test: test_bundle_owns_the_rules_used_by_later_decisions.
+Before the fix: failed. After changing the retained caller rule, the second
+decision was ALLOW rather than the original PENDING. After the fix the same
+request remains PENDING and the manifest, decision, and policy hash stay unchanged.
+The test also checks the digest after reconstruction and the trusted pickle round trip.
+During iteration mypy rejected an instance-level initializer call in restoration.
+Restoration now calls the class initializer explicitly. Final gate output follows.
+OK   python3.15: 3.15.3
+OK   bash (pinned build): 5.3.20
+Toolchain check passed.
+All checks passed!
+111 files already formatted
+Success: no issues found in 17 source files
+Comment check passed: no comments in executable source.
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 58%]
+........................................................................ [ 78%]
+........................................................................ [ 98%]
+.......                                                                  [100%]
+367 passed in 0.85s
+1 PENDING, original bytes intact sha256:c281311cf2e4cf57f9d6f17c43cd52fb3284f6971d55fccdff9f98c0227da1c7 sha256:1e850712b9daba26c602eb945fc2b19a78f721f881900ddfc694602b9925c6c0 {'added': ['requests>=3.0'], 'approval_id': None, 'checked_digest': 'sha256:a180b680d8752f0811d67e51ec3973002dfd64082bd3c96eaa3d4e3455889b48', 'decision_record_id': 'sha256:c281311cf2e4cf57f9d6f17c43cd52fb3284f6971d55fccdff9f98c0227da1c7', 'detail': None, 'field': '[project].dependencies', 'path': 'pyproject.toml', 'proposed_digest': 'sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f', 'record_kind': 'protected_assessment', 'removed': ['requests>=2.0'], 'request_fingerprint': 'sha256:16d6d1a7a12ceddb5a49f6baf66ffb53526b8d52b1069ed63da36560e16d11da', 'rule_id': 'protected-dependency-change', 'schema_version': '1', 'verdict': 'protected'}
+2 COMMITTED 82f03faaf17c406cb336644a60b4249a.sha256:7732b7c3f13ec4cae566ea40e1f854e3694230f667cb88a90e811ebc7430a5af sha256:96fdbf77fa0dcc0b3357d1e6b74466339bbc4b699d82209271a4d5f6f61b49b3 sha256:a1aa70dd2198be3d1548cf89d200c3f24e4071d81bc79a5a30e88d6752c26af6
+3 reconcile committed sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f 78 mediator_invoked=False
+4 retry committed sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f 78 mediator_invoked=False
+5 rejected different handle 6eba74e0ecfc43cfabec9513459d836a.sha256:abefa9297fbb6ca2bbe95d5e5fc69bc0020f7535baf8482ba1e3410adb7233ef operation ID does not match the repository, request, decision and effective scope
+6 COMMITTED then UNKNOWN, provider queried; bytes intact sha256:0b3dc3d9c9c7e088a5aaec7c24288ad37e3465cee8a861fe877a35170718798a sha256:244793d936d801275002b62ec5828733334736b08ab84deb92522ed9d5bd8759 sha256:4bd9c9f05345cfd858d70889992ed7521252fc101f26ec4470af21f57a56c601 {'added': [], 'approval_id': None, 'checked_digest': 'sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f', 'decision_record_id': 'sha256:0b3dc3d9c9c7e088a5aaec7c24288ad37e3465cee8a861fe877a35170718798a', 'detail': None, 'field': '[project].dependencies', 'path': 'pyproject.toml', 'proposed_digest': 'sha256:ed9657450d3db0a982deadad5089392f5e033ae202efdfcc58b2dd9f85d7b19a', 'record_kind': 'protected_assessment', 'removed': [], 'request_fingerprint': 'sha256:37892bbf2370f6306b9bef2e80b9470800a4b6175441648f89f20d0e0351d26c', 'rule_id': 'protected-dependency-change', 'schema_version': '1', 'verdict': 'ordinary'}
+TRACE RESULT: ALL STEPS PASS

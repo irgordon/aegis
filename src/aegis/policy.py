@@ -11,6 +11,8 @@ from dataclasses import FrozenInstanceError, dataclass
 from enum import Enum
 from typing import Any
 
+from aegis.boundary_detector import ProtectedAssessment
+
 _FINGERPRINT_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
@@ -208,6 +210,7 @@ class PolicyDecision:
     request_fingerprint: str
     task_scope_id: str | None = None
     applicable_rule: str | None = None
+    protected: ProtectedAssessment | None = None
 
     def __post_init__(self) -> None:
         if not _FINGERPRINT_PATTERN.match(self.request_fingerprint):

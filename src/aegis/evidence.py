@@ -211,3 +211,92 @@ def build_record(request: ToolCallRequest, decision: PolicyDecision) -> Evidence
     probe = make("")
     record_id = "sha256:" + hashlib.sha256(probe.canonical_bytes()).hexdigest()
     return make(record_id)
+
+
+ASSESSMENT_SCHEMA_VERSION = "1"
+ASSESSMENT_RECORD_KIND = "protected_assessment"
+
+
+@dataclass(frozen=True)
+class ProtectedAssessmentRecord:
+    """The protected assessment of one decision, as its own record (ADR-0042).
+
+    The assessment snapshots the repository at inspection time, so it
+    cannot live inside the decision record: operation IDs bind that
+    record, and a post-write recomputation would produce a different
+    assessed record and strand the operation's handle (the v1.1.0
+    review's reconciliation finding). Recorded separately and linked
+    by the decision record ID, the assessment stays durable evidence
+    while the decision record — the pure policy decision — stays
+    stable across the write it authorizes.
+    """
+
+    record_id: str
+    schema_version: str
+    record_kind: str
+    decision_record_id: str
+    request_fingerprint: str
+    rule_id: str
+    path: str
+    field: str
+    verdict: str
+    checked_digest: str | None
+    proposed_digest: str | None
+    approval_id: str | None
+    added: tuple[str, ...]
+    removed: tuple[str, ...]
+    detail: str | None
+
+    def content(self) -> dict[str, object]:
+        return {
+            "schema_version": self.schema_version,
+            "record_kind": self.record_kind,
+            "decision_record_id": self.decision_record_id,
+            "request_fingerprint": self.request_fingerprint,
+            "rule_id": self.rule_id,
+            "path": self.path,
+            "field": self.field,
+            "verdict": self.verdict,
+            "checked_digest": self.checked_digest,
+            "proposed_digest": self.proposed_digest,
+            "approval_id": self.approval_id,
+            "added": list(self.added),
+            "removed": list(self.removed),
+            "detail": self.detail,
+        }
+
+    def canonical_bytes(self) -> bytes:
+        return canonical_json(self.content()).encode("utf-8")
+
+
+def build_assessment_record(
+    request: ToolCallRequest, decision: PolicyDecision
+) -> ProtectedAssessmentRecord | None:
+    """The assessment record for one decision, or None when unassessed."""
+    assessment = decision.protected
+    if assessment is None:
+        return None
+    decision_record_id = build_record(request, decision).record_id
+
+    def make(record_id: str) -> ProtectedAssessmentRecord:
+        return ProtectedAssessmentRecord(
+            record_id=record_id,
+            schema_version=ASSESSMENT_SCHEMA_VERSION,
+            record_kind=ASSESSMENT_RECORD_KIND,
+            decision_record_id=decision_record_id,
+            request_fingerprint=decision.request_fingerprint,
+            rule_id=assessment.rule_id,
+            path=assessment.path,
+            field=assessment.field,
+            verdict=assessment.verdict.value,
+            checked_digest=assessment.checked_digest,
+            proposed_digest=assessment.proposed_digest,
+            approval_id=assessment.approval_id,
+            added=assessment.added,
+            removed=assessment.removed,
+            detail=assessment.reason,
+        )
+
+    probe = make("")
+    record_id = "sha256:" + hashlib.sha256(probe.canonical_bytes()).hexdigest()
+    return make(record_id)

@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -8,26 +9,172 @@ import aegis
 
 ROOT = Path(__file__).resolve().parent.parent
 
+ADR_INVENTORY = {
+    "0001-toolchain-pins.md": "Accepted",
+    "0002-python-stdlib-only.md": "Accepted",
+    "0003-fsm-reserved-states.md": "Accepted",
+    "0004-policy-decision-core.md": "Accepted",
+    "0005-unclassified-sentinels.md": "Accepted",
+    "0006-evidence-record-contract.md": "Accepted",
+    "0007-evidence-persistence.md": "Accepted",
+    "0008-comments-leave-source.md": "Accepted",
+    "0009-roadmap-realignment.md": "Accepted",
+    "0010-request-binding-and-task-scope.md": "Accepted",
+    "0011-execution-boundary.md": "Accepted",
+    "0012-execution-evidence.md": "Accepted",
+    "0013-human-elevation.md": "Accepted",
+    "0014-approval-execution-binding.md": "Accepted",
+    "0015-failure-containment.md": "Accepted",
+    "0016-immutable-policy-bundles.md": "Accepted",
+    "0017-approval-parsing-parity.md": "Accepted",
+    "0018-finite-recovery-limits.md": "Accepted",
+    "0019-unknown-mediator-completion.md": "Accepted",
+    "0020-strict-policy-fields.md": "Accepted",
+    "0021-active-bundle-presence.md": "Accepted",
+    "0022-raw-request-denials.md": "Accepted",
+    "0023-recovery-budget-exhaustion.md": "Accepted",
+    "0024-escalation-deadline-format.md": "Accepted",
+    "0025-escalation-expiry-determination.md": "Accepted",
+    "0026-suspend-expired-escalation.md": "Accepted",
+    "0027-human-attention-metrics.md": "Accepted",
+    "0028-blank-safer-path-rationale.md": "Accepted",
+    "0029-evidence-durability.md": "Accepted",
+    "0030-blocked-decision-persistence.md": "Accepted",
+    "0031-supported-local-workflow.md": "Accepted",
+    "0032-supported-deployment-profile.md": "Accepted",
+    "0033-filesystem-exclusive-claim.md": "Accepted",
+    "0034-profile-closure-and-production-candidate-gate.md": "Accepted",
+    "0035-production-candidate.md": "Accepted",
+    "0036-v1-0-0-release.md": "Accepted",
+    "0037-ci-build-location.md": "Accepted",
+    "0038-ci-step-env.md": "Accepted",
+    "0039-publication-durability.md": "Accepted",
+    "0040-verified-ci-restore.md": "Accepted",
+    "0041-protected-dependency-changes.md": "Proposed",
+    "0042-implement-protected-dependency-changes.md": "Accepted",
+    "0043-atomic-first-publication.md": "Accepted",
+    "0044-release-gate-adr-inventory.md": "Accepted",
+}
+
+ADR_NON_DECISIONS = {"0000-template.md", "README.md"}
+
+
+def leading_status_word(text: str) -> str | None:
+    tokens = text.split()
+    if not tokens:
+        return None
+    return tokens[0].rstrip(".,")
+
+
+def declared_statuses(text: str) -> list[str | None]:
+    found: list[str | None] = []
+    fence = ""
+    awaiting_value = False
+    for line in text.splitlines():
+        marker = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip(" \t"):
+                fence = ""
+            continue
+        if marker and (marker[1][0] == "~" or "`" not in marker[2]):
+            fence = marker[1]
+            continue
+        if not line.strip():
+            continue
+        if awaiting_value:
+            found[-1] = leading_status_word(line)
+            awaiting_value = False
+        if line.startswith("Status:"):
+            found.append(leading_status_word(line.removeprefix("Status:")))
+        elif line.rstrip() == "## Status":
+            found.append(None)
+            awaiting_value = True
+    return found
+
+
+def adr_inventory_failures(adr_dir: Path) -> list[str]:
+    failures: list[str] = []
+    present = {path.name for path in adr_dir.glob("*.md")} - ADR_NON_DECISIONS
+    for name in sorted(set(ADR_INVENTORY) - present):
+        failures.append(f"missing ADR file: {name}")
+    for name in sorted(present - set(ADR_INVENTORY)):
+        failures.append(f"unexpected ADR file: {name}")
+    for name, expected in ADR_INVENTORY.items():
+        if name not in present:
+            continue
+        text = (adr_dir / name).read_text(encoding="utf-8")
+        number = name.split("-", 1)[0]
+        lines = text.splitlines()
+        first_line = lines[0] if lines else ""
+        if not first_line.startswith(f"# ADR-{number}:"):
+            failures.append(f"{name}: heading does not carry ADR-{number}")
+        found = declared_statuses(text)
+        if len(found) == 0:
+            failures.append(f"{name}: no status declaration")
+        elif len(found) > 1:
+            failures.append(f"{name}: {len(found)} status declarations, expected exactly one")
+        elif found[0] != expected:
+            failures.append(f"{name}: status is {found[0]!r}, expected {expected!r}")
+    return failures
+
 
 def test_release_gate() -> None:
-    assert aegis.__version__ == "1.1.1"
+    assert aegis.__version__ == "1.1.2"
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "1.1.1"' in pyproject
+    assert 'version = "1.1.2"' in pyproject
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v1.1.1" in readme
+    assert "v1.1.2" in readme
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [1.1.1]" in changelog
-    adr_dir = ROOT / "docs" / "adr"
-    for path in sorted(adr_dir.glob("*.md")):
-        match = re.match(r"(\d{4})-", path.name)
-        if match is None or not 1 <= int(match.group(1)) <= 40:
-            continue
-        head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:15])
-        assert "Accepted" in head, path.name
-        assert "Proposed" not in head, path.name
+    assert "## [1.1.2]" in changelog
+    assert adr_inventory_failures(ROOT / "docs" / "adr") == []
     wiki = (ROOT / "docs" / "wiki" / "README.md").read_text(encoding="utf-8")
-    assert "AEGIS is at v1.1.1" in wiki
+    assert "AEGIS is at v1.1.2" in wiki
     assert "released" in wiki
+
+
+def test_release_gate_rejects_an_incomplete_adr_inventory(tmp_path: Path) -> None:
+    adr_copy = tmp_path / "adr"
+    shutil.copytree(ROOT / "docs" / "adr", adr_copy)
+    assert adr_inventory_failures(adr_copy) == []
+    (adr_copy / "0039-publication-durability.md").unlink()
+    failures = adr_inventory_failures(adr_copy)
+    assert any("0039-publication-durability.md" in failure for failure in failures)
+    conflicted = adr_copy / "0040-verified-ci-restore.md"
+    conflicted.write_text(
+        conflicted.read_text(encoding="utf-8") + "\n## Status\n\nProposed\n",
+        encoding="utf-8",
+    )
+    failures = adr_inventory_failures(adr_copy)
+    assert any("0040-verified-ci-restore.md" in failure for failure in failures)
+    late = adr_copy / "0043-atomic-first-publication.md"
+    late_lines = late.read_text(encoding="utf-8").splitlines()
+    late.write_text(
+        "\n".join([late_lines[0], *[""] * 14, *late_lines[1:]]) + "\n", encoding="utf-8"
+    )
+    failures = adr_inventory_failures(adr_copy)
+    assert not any("0043-atomic-first-publication.md" in failure for failure in failures)
+    fenced_copy = tmp_path / "adr-fenced"
+    shutil.copytree(ROOT / "docs" / "adr", fenced_copy)
+    example = fenced_copy / "0040-verified-ci-restore.md"
+    example.write_text(
+        example.read_text(encoding="utf-8") + "\n```\nStatus: Proposed\n```\n",
+        encoding="utf-8",
+    )
+    failures = adr_inventory_failures(fenced_copy)
+    assert not any("0040-verified-ci-restore.md" in failure for failure in failures)
+    example.write_text(
+        example.read_text(encoding="utf-8").replace(
+            "Status: Accepted", "~~~~text\n~~~\nStatus: Accepted\n~~~~", 1
+        ),
+        encoding="utf-8",
+    )
+    failures = adr_inventory_failures(fenced_copy)
+    assert "0040-verified-ci-restore.md: no status declaration" in failures
+    example.write_text(
+        "# ADR-0040: Verified CI restore\n\n## Status\n~~~~\n~~~\nProposed\n~~~~\nAccepted.\n",
+        encoding="utf-8",
+    )
+    assert adr_inventory_failures(fenced_copy) == []
 
 
 def test_ci_build_location_is_outside_the_checkout() -> None:

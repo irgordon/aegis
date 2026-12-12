@@ -54,9 +54,17 @@ ADR_INVENTORY = {
     "0042-implement-protected-dependency-changes.md": "Accepted",
     "0043-atomic-first-publication.md": "Accepted",
     "0044-release-gate-adr-inventory.md": "Accepted",
+    "0045-governance-document-restoration.md": "Accepted",
 }
 
 ADR_NON_DECISIONS = {"0000-template.md", "README.md"}
+
+GOVERNANCE_DIGESTS = {
+    "AUTHORITY_GOVERNANCE.md": "8b8005dd264d5d93157ba191c0bbe296860c70dffe4672e83e8b2471846729ac",
+    "BOUNDARY_GOVERNANCE.md": "226000d1b14bddcca0b1ef2e60d382db46c55f99a17d0e322aa9fba35275fd8d",
+    "ESCALATION_GOVERNANCE.md": "7901f9c1570dfb2e002c5407df879b2bdd34dc1ee3471dd6f5ec963235cd5078",
+    "FEATURE_GOVERNANCE.md": "9fb1b2a63e8a22dd1104d7cc1ea72b6ef108cf5a44008f22a167d6cd60c8da8b",
+}
 
 
 def leading_status_word(text: str) -> str | None:
@@ -118,17 +126,31 @@ def adr_inventory_failures(adr_dir: Path) -> list[str]:
     return failures
 
 
+def governance_digest_failures(governance_dir: Path) -> list[str]:
+    failures: list[str] = []
+    for name, expected in GOVERNANCE_DIGESTS.items():
+        path = governance_dir / name
+        if not path.is_file():
+            failures.append(f"missing governance file: {name}")
+            continue
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if actual != expected:
+            failures.append(f"{name}: sha256 is {actual}, expected {expected}")
+    return failures
+
+
 def test_release_gate() -> None:
-    assert aegis.__version__ == "1.1.2"
+    assert aegis.__version__ == "1.1.3"
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "1.1.2"' in pyproject
+    assert 'version = "1.1.3"' in pyproject
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v1.1.2" in readme
+    assert "v1.1.3" in readme
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [1.1.2]" in changelog
+    assert "## [1.1.3]" in changelog
     assert adr_inventory_failures(ROOT / "docs" / "adr") == []
+    assert governance_digest_failures(ROOT / "docs" / "governance") == []
     wiki = (ROOT / "docs" / "wiki" / "README.md").read_text(encoding="utf-8")
-    assert "AEGIS is at v1.1.2" in wiki
+    assert "AEGIS is at v1.1.3" in wiki
     assert "released" in wiki
 
 

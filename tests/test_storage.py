@@ -1,6 +1,8 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -69,6 +71,26 @@ def test_put_is_idempotent(tmp_path: Path) -> None:
     assert path_for(tmp_path, record.record_id).read_bytes() == record.canonical_bytes()
 
 
+def test_concurrent_put_of_one_record_stores_exactly_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FileSystemEvidenceStore(tmp_path)
+    record = make_record()
+    barrier = Barrier(2)
+    publish = FileSystemEvidenceStore._publish
+
+    def coordinated_publish(self: FileSystemEvidenceStore, path: Path, data: bytes) -> bool:
+        barrier.wait(10)
+        return publish(self, path, data)
+
+    monkeypatch.setattr(FileSystemEvidenceStore, "_publish", coordinated_publish)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _index: store.put(record), range(2)))
+    statuses = {result.status for result in results}
+    assert statuses == {StoreStatus.STORED, StoreStatus.ALREADY_PRESENT}
+    assert store.get(record.record_id).data == record.canonical_bytes()
+
+
 def fail_directory_sync(monkeypatch: pytest.MonkeyPatch, directory: Path) -> None:
     real_sync = storage._sync_directory
 
@@ -108,6 +130,27 @@ def test_put_existing_record_after_sync_recovers_is_already_present(
     assert result.status is StoreStatus.ALREADY_PRESENT
     assert path.stat().st_ino == inode_before
     assert store.get(record.record_id).data == record.canonical_bytes()
+
+
+def test_put_cleanup_failure_after_link_is_storage_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FileSystemEvidenceStore(tmp_path)
+    record = make_record()
+    real_unlink = os.unlink
+
+    def failing_unlink(path: object, *args: object, **kwargs: object) -> None:
+        if ".tmp-" in os.fspath(path):
+            raise OSError("simulated temporary cleanup failure")
+        real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", failing_unlink)
+    result = store.put(record)
+    assert result.status is StoreStatus.STORAGE_FAILURE
+    path = path_for(tmp_path, record.record_id)
+    assert path.read_bytes() == record.canonical_bytes()
+    monkeypatch.undo()
+    assert store.put(record).status is StoreStatus.ALREADY_PRESENT
 
 
 def fail_fsync_for_directory(monkeypatch: pytest.MonkeyPatch, directory: Path) -> None:

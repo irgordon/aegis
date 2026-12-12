@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
-from threading import Event
+from threading import Barrier, Event, Lock
 from typing import Unpack
 
 import pytest
@@ -678,4 +678,69 @@ def test_overlapping_dispatch_does_not_get_a_second_provider_claim(tmp_path, mon
             release.set()
         assert first.result().completion is Completion.COMMITTED
     assert provider.claims == [(args["operation_id"], False)]
+    assert target.read_bytes() == b"updated"
+
+
+def coordinate_publication(monkeypatch, armed_calls: int = 4) -> None:
+    barrier = Barrier(2)
+    lock = Lock()
+    seen = 0
+    publish = FileSystemEvidenceStore._publish
+
+    def coordinated(self, path, data):
+        nonlocal seen
+        with lock:
+            seen += 1
+            armed = seen <= armed_calls
+        if armed:
+            barrier.wait(10)
+        return publish(self, path, data)
+
+    monkeypatch.setattr(FileSystemEvidenceStore, "_publish", coordinated)
+
+
+def count_mediator_entries(monkeypatch) -> list[str]:
+    entries: list[str] = []
+    execute = RepositoryMediator.execute
+
+    def counting(mediator, request, decision, scope, *, operation_id):
+        entries.append(operation_id)
+        return execute(mediator, request, decision, scope, operation_id=operation_id)
+
+    monkeypatch.setattr(RepositoryMediator, "execute", counting)
+    return entries
+
+
+def test_simultaneous_provider_free_dispatch_invokes_mediator_once(tmp_path, monkeypatch):
+    boundary, request, args, target, _store = operation_setup(tmp_path, "repo.create_file")
+    entries = count_mediator_entries(monkeypatch)
+    coordinate_publication(monkeypatch)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _index: boundary.execute(request, **args), range(2)))
+    assert {result.completion for result in results} == {
+        Completion.COMMITTED,
+        Completion.UNKNOWN,
+    }
+    assert entries == [args["operation_id"]]
+    unknown = next(result for result in results if result.completion is Completion.UNKNOWN)
+    assert unknown.mediator_invoked is False
+    assert target.read_bytes() == b"updated"
+
+
+def test_simultaneous_dispatch_across_boundaries_sharing_one_store(tmp_path, monkeypatch):
+    boundary, request, args, target, store = operation_setup(tmp_path, "repo.create_file")
+    other = ExecutionBoundary(PolicyBundle.from_dict(BUNDLE_DICT), target.parent.parent, store)
+    entries = count_mediator_entries(monkeypatch)
+    coordinate_publication(monkeypatch)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(boundary.execute, request, **args)
+        second = executor.submit(other.execute, request, **args)
+        results = [first.result(), second.result()]
+    assert {result.completion for result in results} == {
+        Completion.COMMITTED,
+        Completion.UNKNOWN,
+    }
+    assert entries == [args["operation_id"]]
+    unknown = next(result for result in results if result.completion is Completion.UNKNOWN)
+    assert unknown.mediator_invoked is False
     assert target.read_bytes() == b"updated"

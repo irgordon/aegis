@@ -1,6 +1,6 @@
 # ADR-0042: Implement protected dependency changes
 
-Status: Proposed
+Status: Accepted for v1.1.0
 Date: 2026-12-11
 
 ## Context
@@ -317,6 +317,15 @@ of done is incomplete without all three artifacts:
    `test_missing_path_authority_triggers_zero_inspection_calls` and
    `test_create_only_grant_on_configured_path_triggers_zero_inspection`.
    A green suite count alone is not evidence for any of these.
+
+## Acceptance record
+
+The public boundary returned the same protected `PENDING` decision before
+and after mutation of the caller's retained rule. The manifest stayed intact,
+and reconstruction from the bundle's owned rules reproduced its original
+policy hash. The pinned local acceptance run passed all 367 tests and all
+six lifecycle steps. The CI gate passed on implementation commit
+`c31c0c3`. [CI run 48924172437](https://github.com/irgordon/aegis/actions/runs/48924172437)
 
 ## Consequences
 

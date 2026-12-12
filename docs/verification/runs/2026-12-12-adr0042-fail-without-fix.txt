@@ -1,0 +1,297 @@
+Fail-without-fix demonstrations — ADR-0042 — 2026-12-12T02:57:50Z
+Each sabotage is applied in a scratch copy of the tree; the named test must FAIL.
+
+== 1. reconcile recovery removed (boundary._run raises instead of _rebind_original) ==
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________ test_reconcile_after_protected_change_returns_proven_commit __________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-22/test_reconcile_after_protected0')
+
+    def test_reconcile_after_protected_change_returns_proven_commit(tmp_path: Path) -> None:
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "pyproject.toml").write_text(CHECKED, encoding="utf-8")
+        store = FileSystemEvidenceStore(tmp_path / "evidence")
+        provider = ControlledProvider()
+        bundle = PolicyBundle.from_dict(BUNDLE_DICT)
+        boundary = ExecutionBoundary(bundle, repo, store, provider=provider)
+        scope = TaskScope.from_dict(SCOPE_DICT)
+        request = make_request(PROPOSED)
+        pending = dispatch(boundary, request, task_scope=scope, budget_state="attempts 0/3")
+        artifact, escalation = artifact_for(request, pending.decision, bundle, protected_binding=True)
+        approved = dispatch(
+            boundary,
+            request,
+            task_scope=scope,
+            budget_state="attempts 0/3",
+            approval_data=artifact,
+            escalation=escalation,
+            evaluation_time=NOW,
+        )
+        assert approved.completion is Completion.COMMITTED
+        assert approved.operation_id is not None
+        assert approved.execution is not None
+        provider.proof = OperationProof(
+            approved.operation_id,
+            Completion.COMMITTED,
+            approved.execution.content_hash,
+            approved.execution.size,
+        )
+        narrowed = TaskScope.from_dict(
+            {
+                "scope_id": "scope-1",
+                "task_id": "task-1",
+                "authorization_source": "ian",
+                "paths": [{"path": "pyproject.toml", "permissions": ["modify"]}],
+            }
+        )
+>       reconciled = boundary.reconcile(
+            request,
+            operation_id=approved.operation_id,
+            task_scope=narrowed,
+            budget_state="attempts 0/3",
+        )
+
+tests/test_protected_dependency_changes.py:424: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/aegis/boundary.py:191: in reconcile
+    return self._run("reconcile", request, operation_id, inputs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/aegis/boundary.py:438: in _run
+    intent = OperationIntent.bind(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'aegis.operation_provider.OperationIntent'>
+operation_id = '4dc3428ad3094026bc85798eab40f356.sha256:dc3c43a60ea4663ccd31d2d59ffe9ff2fe6f80c011f104cb117cc334892cf090'
+repository = '/tmp/pytest-of-root/pytest-22/test_reconcile_after_protected0/repo'
+fingerprint = 'sha256:16d6d1a7a12ceddb5a49f6baf66ffb53526b8d52b1069ed63da36560e16d11da'
+decision_id = 'sha256:eeff6e35cc59a7c2c18cdc6231bd67351261fbcd315562222eb82753bc05a84a'
+scope = TaskScope(scope_id='scope-1', task_id='task-1', authorization_source='ian', paths=(ScopedPath(path='pyproject.toml', permissions=frozenset({<Permission.MODIFY: 'modify'>})),))
+
+    @classmethod
+    def bind(
+        cls,
+        operation_id: str,
+        repository: str,
+        fingerprint: str,
+        decision_id: str,
+        scope: TaskScope | None,
+    ) -> OperationIntent:
+        if not isinstance(operation_id, str):
+            raise ValueError("a bound operation ID is required")
+        nonce = operation_id.partition(".")[0]
+        scope_hash = cls._scope_hash(scope)
+        if not re.fullmatch("[0-9a-f]{32}", nonce) or operation_id != cls._id(
+            nonce, repository, fingerprint, decision_id, scope_hash
+        ):
+>           raise ValueError(
+                "operation ID does not match the repository, request, decision and effective scope"
+            )
+E           ValueError: operation ID does not match the repository, request, decision and effective scope
+
+src/aegis/operation_provider.py:76: ValueError
+=========================== short test summary info ============================
+FAILED tests/test_protected_dependency_changes.py::test_reconcile_after_protected_change_returns_proven_commit
+1 failed in 0.25s
+exit=1
+
+== 2. escalation identity segment removed (escalation.py) ==
+.                                                                        [100%]
+1 passed in 0.12s
+exit=0
+
+== 3. mediator guard restricted to PROTECTED verdicts only (mediator.py) ==
+.                                                                        [100%]
+1 passed in 0.11s
+exit=0
+
+== 4. inspection runs without the authority gate (boundary.py) ==
+.                                                                        [100%]
+1 passed in 0.11s
+exit=0
+
+== corrected demonstrations ==
+Attempts 2 and 3 above did not apply (sabotage string mismatch against the
+formatted source) and attempt 4 named a DENY-gated test; all three are redone
+below against the actual code, each verified applied before the test run.
+
+== 2 (redo). escalation identity segment neutralized (escalation.py) ==
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________ test_same_content_replacement_after_approval_stops_dispatch __________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-26/test_same_content_replacement_0')
+
+    def test_same_content_replacement_after_approval_stops_dispatch(tmp_path: Path) -> None:
+        boundary, repo, _store = make_boundary(tmp_path)
+        bundle = PolicyBundle.from_dict(BUNDLE_DICT)
+        scope = TaskScope.from_dict(SCOPE_DICT)
+        request = make_request(PROPOSED)
+        pending = dispatch(boundary, request, task_scope=scope, budget_state="attempts 0/3")
+        artifact, escalation = artifact_for(request, pending.decision, bundle, protected_binding=True)
+        target = repo / "pyproject.toml"
+        twin = tmp_path / "twin.toml"
+        twin.write_text(CHECKED, encoding="utf-8")
+        twin.replace(target)
+        assert target.read_bytes() == CHECKED.encode("utf-8")
+        result = boundary.execute(
+            request,
+            operation_id=boundary.prepare(
+                request,
+                task_scope=scope,
+                budget_state="attempts 0/3",
+                approval_data=artifact,
+                escalation=escalation,
+                evaluation_time=NOW,
+            ),
+            task_scope=scope,
+            budget_state="attempts 0/3",
+            approval_data=artifact,
+            escalation=escalation,
+            evaluation_time=NOW,
+        )
+>       assert result.decision.outcome is DecisionOutcome.PENDING
+E       assert <DecisionOutcome.ALLOW: 'allow'> is <DecisionOutcome.PENDING: 'pending'>
+E        +  where <DecisionOutcome.ALLOW: 'allow'> = PolicyDecision(outcome=<DecisionOutcome.ALLOW: 'allow'>, reason="tool 'repo.write_file' covered by a bound approval pr...approval_id='appr-1', checked_identity=(90, 20266), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None)).outcome
+E        +    where PolicyDecision(outcome=<DecisionOutcome.ALLOW: 'allow'>, reason="tool 'repo.write_file' covered by a bound approval pr...approval_id='appr-1', checked_identity=(90, 20266), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None)) = BoundaryResult(decision=PolicyDecision(outcome=<DecisionOutcome.ALLOW: 'allow'>, reason="tool 'repo.write_file' covere...tus.STORED: 'stored'>, record_id='sha256:b4a02df8f29dc18e78a970c5e524dd187936ab441562b3c5aae50a777dced3f3', detail='')).decision
+E        +  and   <DecisionOutcome.PENDING: 'pending'> = DecisionOutcome.PENDING
+
+tests/test_protected_dependency_changes.py:519: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_protected_dependency_changes.py::test_same_content_replacement_after_approval_stops_dispatch
+1 failed in 0.12s
+exit=1
+
+== 3 (redo). mediator guard restricted to protected verdicts (mediator.py) ==
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________ test_mediator_guard_stops_a_stale_ordinary_edit ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-27/test_mediator_guard_stops_a_st0')
+
+    def test_mediator_guard_stops_a_stale_ordinary_edit(tmp_path: Path) -> None:
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        target = repo / "pyproject.toml"
+        target.write_text(CHECKED, encoding="utf-8")
+        scope = TaskScope.from_dict(SCOPE_DICT)
+        edited = CHECKED.replace('description = "old"', 'description = "new"')
+        request = make_request(edited)
+        decision = make_guarded_decision(repo, request, scope, proposed=edited)
+        assert decision.protected is not None
+        assert decision.protected.verdict is ProtectedVerdict.ORDINARY
+        intervening = CHECKED.replace("requests>=2.0", "requests>=3.0")
+        target.write_text(intervening, encoding="utf-8")
+        status = mediator_dispatch(RepositoryMediator(repo), request, decision, scope)
+>       assert status is ExecutionStatus.TARGET_CONFLICT
+E       AssertionError: assert <ExecutionStatus.EXECUTED: 'executed'> is <ExecutionStatus.TARGET_CONFLICT: 'target_conflict'>
+E        +  where <ExecutionStatus.TARGET_CONFLICT: 'target_conflict'> = ExecutionStatus.TARGET_CONFLICT
+
+tests/test_protected_dependency_changes.py:345: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_protected_dependency_changes.py::test_mediator_guard_stops_a_stale_ordinary_edit
+1 failed in 0.13s
+exit=1
+
+== 4 (redo). inspection gate removed (boundary.py); ALLOW-decision tests ==
+ERROR: not found: /tmp/aegis-sabotage/tests/test_protected_dependency_changes.py::test_ungranted_path_triggers_zero_inspection_calls
+(no match in any of [<Module test_protected_dependency_changes.py>])
+
+
+no tests ran in 0.10s
+exit=4
+
+== control: all four named tests on the unsabotaged tree ==
+ERROR: not found: /home/hatch/workspace/aegis/tests/test_protected_dependency_changes.py::test_ungranted_path_triggers_zero_inspection_calls
+(no match in any of [<Module test_protected_dependency_changes.py>])
+
+
+no tests ran in 0.11s
+exit=4
+
+== 4 (second redo). The redo above used a nonexistent test name
+(test_ungranted_...); the actual test is test_missing_path_authority_....
+Scratch boundary.py restored from the real tree, sabotage re-applied and verified. ==
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+__________ test_missing_path_authority_triggers_zero_inspection_calls __________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-28/test_missing_path_authority_tr0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x70b4dec59220>
+
+    def test_missing_path_authority_triggers_zero_inspection_calls(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls = 0
+        original = RepositoryMediator.inspect
+    
+        def counting(self: RepositoryMediator, normalized: str) -> object:
+            nonlocal calls
+            calls += 1
+            return original(self, normalized)
+    
+        monkeypatch.setattr(RepositoryMediator, "inspect", counting)
+        boundary, repo, _store = make_boundary(tmp_path)
+        scope = TaskScope.from_dict(
+            {
+                "scope_id": "scope-2",
+                "task_id": "task-1",
+                "authorization_source": "ian",
+                "paths": [{"path": "docs/a.txt", "permissions": ["read", "modify"]}],
+            }
+        )
+        result = dispatch(
+            boundary, make_request(PROPOSED), task_scope=scope, budget_state="attempts 0/3"
+        )
+>       assert result.decision.protected is None
+E       assert ProtectedAssessment(rule_id='protected-dependency-change', path='pyproject.toml', field='[project].dependencies', verd...2f', approval_id=None, checked_identity=(90, 20311), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None) is None
+E        +  where ProtectedAssessment(rule_id='protected-dependency-change', path='pyproject.toml', field='[project].dependencies', verd...2f', approval_id=None, checked_identity=(90, 20311), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None) = PolicyDecision(outcome=<DecisionOutcome.PENDING: 'pending'>, reason="protected change under rule 'protected-dependency...f', approval_id=None, checked_identity=(90, 20311), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None)).protected
+E        +    where PolicyDecision(outcome=<DecisionOutcome.PENDING: 'pending'>, reason="protected change under rule 'protected-dependency...f', approval_id=None, checked_identity=(90, 20311), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None)) = BoundaryResult(decision=PolicyDecision(outcome=<DecisionOutcome.PENDING: 'pending'>, reason="protected change under ru...tus.STORED: 'stored'>, record_id='sha256:72545128ada7df80ef449eb9767567cafcb2b02f13a2d289a057dd34640f24a8', detail='')).decision
+
+tests/test_protected_dependency_changes.py:652: AssertionError
+______ test_create_only_grant_on_configured_path_triggers_zero_inspection ______
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-28/test_create_only_grant_on_conf0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x70b4dec59a70>
+
+    def test_create_only_grant_on_configured_path_triggers_zero_inspection(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls = 0
+        original = RepositoryMediator.inspect
+    
+        def counting(self: RepositoryMediator, normalized: str) -> object:
+            nonlocal calls
+            calls += 1
+            return original(self, normalized)
+    
+        monkeypatch.setattr(RepositoryMediator, "inspect", counting)
+        boundary, repo, _store = make_boundary(tmp_path)
+        scope = TaskScope.from_dict(
+            {
+                "scope_id": "scope-3",
+                "task_id": "task-1",
+                "authorization_source": "ian",
+                "paths": [{"path": "pyproject.toml", "permissions": ["create"]}],
+            }
+        )
+        result = dispatch(
+            boundary, make_request(PROPOSED), task_scope=scope, budget_state="attempts 0/3"
+        )
+>       assert result.decision.protected is None
+E       assert ProtectedAssessment(rule_id='protected-dependency-change', path='pyproject.toml', field='[project].dependencies', verd...2f', approval_id=None, checked_identity=(90, 20321), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None) is None
+E        +  where ProtectedAssessment(rule_id='protected-dependency-change', path='pyproject.toml', field='[project].dependencies', verd...2f', approval_id=None, checked_identity=(90, 20321), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None) = PolicyDecision(outcome=<DecisionOutcome.PENDING: 'pending'>, reason="protected change under rule 'protected-dependency...f', approval_id=None, checked_identity=(90, 20321), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None)).protected
+E        +    where PolicyDecision(outcome=<DecisionOutcome.PENDING: 'pending'>, reason="protected change under rule 'protected-dependency...f', approval_id=None, checked_identity=(90, 20321), added=('requests>=3.0',), removed=('requests>=2.0',), reason=None)) = BoundaryResult(decision=PolicyDecision(outcome=<DecisionOutcome.PENDING: 'pending'>, reason="protected change under ru...tus.STORED: 'stored'>, record_id='sha256:f4d5d58eaa21e54dc5828570c30375141d9478cdffd3e9f0712ee39c49e263aa', detail='')).decision
+
+tests/test_protected_dependency_changes.py:550: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_protected_dependency_changes.py::test_missing_path_authority_triggers_zero_inspection_calls
+FAILED tests/test_protected_dependency_changes.py::test_create_only_grant_on_configured_path_triggers_zero_inspection
+2 failed in 0.15s
+exit=1
+
+== control (redo): the named tests on the unsabotaged tree ==
+.....                                                                    [100%]
+5 passed in 0.10s
+exit=0

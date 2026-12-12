@@ -1,10 +1,15 @@
 import copy
 import pickle
 from dataclasses import FrozenInstanceError, replace
+from pathlib import Path
 
 import pytest
+from test_boundary import dispatch
+from test_protected_dependency_changes import CHECKED, PROPOSED, SCOPE_DICT
 
+from aegis import ExecutionBoundary
 from aegis.api import ToolCallRequest
+from aegis.boundary_detector import DEPENDENCIES_FIELD, ProtectedAction
 from aegis.engine import PolicyBundle, ToolRule, evaluate, request_fingerprint
 from aegis.policy import (
     AuthorityTier,
@@ -14,6 +19,7 @@ from aegis.policy import (
     RecoveryBudget,
 )
 from aegis.scope import TaskScope
+from aegis.storage import FileSystemEvidenceStore
 
 RECOVERY_BUDGET: dict[str, object] = {
     "max_cumulative_cost": 10.0,
@@ -450,7 +456,7 @@ def test_replay_token_is_bound_by_the_fingerprint() -> None:
     assert len({none_fp, first_fp, second_fp}) == 3
 
 
-def test_bundle_owns_the_rules_used_by_later_decisions() -> None:
+def test_bundle_owns_the_rules_used_by_later_decisions(tmp_path: Path) -> None:
     base = PolicyBundle.from_dict(BUNDLE_DICT)
     read = rule("read", CapabilityClass.L0, AuthorityTier.T0)
     original = {"read": read, "remove": ToolRule("remove")}
@@ -486,6 +492,27 @@ def test_bundle_owns_the_rules_used_by_later_decisions() -> None:
     assert decision.provenance.policy_bundle_id != before.provenance.policy_bundle_id
     assert decision.provenance.policy_version != before.provenance.policy_version
     assert decision.provenance.policy_hash != before.provenance.policy_hash
+
+    target = tmp_path / "pyproject.toml"
+    target.write_text(CHECKED, encoding="utf-8")
+    action = ProtectedAction(target.name, DEPENDENCIES_FIELD, "dependency-change")
+    write = rule("repo.write_file", CapabilityClass.L1, AuthorityTier.T1)
+    guarded = PolicyBundle(base.provenance, {write.tool: write}, base.recovery_budget, (action,))
+    digest = guarded.provenance.policy_hash
+    boundary = ExecutionBoundary(guarded, tmp_path, FileSystemEvidenceStore(tmp_path / "evidence"))
+    edit = replace(make_request(write.tool), params={"path": target.name, "content": PROPOSED})
+    scope = TaskScope.from_dict(SCOPE_DICT)
+    first = dispatch(boundary, edit, task_scope=scope, budget_state="s")
+    assert first.decision.outcome is DecisionOutcome.PENDING
+    object.__setattr__(action, "path", "different.toml")
+    with pytest.raises(FrozenInstanceError):
+        guarded.protected_actions[0].__init__(action.path, action.field, action.rule_id)
+    assert pickle.loads(pickle.dumps(guarded)) == guarded
+    second = dispatch(boundary, edit, task_scope=scope, budget_state="s")
+    assert second.decision == first.decision
+    assert second.execution is None
+    assert target.read_text(encoding="utf-8") == CHECKED
+    assert guarded.provenance.policy_hash == digest == replace(guarded).provenance.policy_hash
 
 
 def test_rule_key_cannot_disagree_with_declared_tool() -> None:

@@ -1,0 +1,17 @@
+Invariants-before-edit run — ADR-0042 acceptance package — 2026-12-12T02:56:39Z
+INV-A operation binding integrity: test_operation_id_required_and_bound
+INV-B intent-to-decision linkage: test_ambiguous_attempt_reconciles_only_with_proof
+INV-C non-ALLOW decision persistence (ADR-0030): test_boundary.py decision_put coverage
+INV-D checked action is the executed action (INV-011): mediator + boundary guard tests
+INV-E frozen interfaces / TCB: test_architecture.py
+INV-F unconfigured-bundle hash stability: test_policy_hash_covers_frozen_content_across_construction_paths
+INV-G escalation identity binds content: test_escalation.py
+ERROR: file or directory not found: tests/test_operation_provider.py
+
+
+no tests ran in 0.00s
+exit=4
+== corrected selection (no test_operation_provider.py exists; provider coverage lives in test_boundary.py) ==
+..............................                                           [100%]
+30 passed in 0.39s
+exit=0

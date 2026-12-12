@@ -127,6 +127,32 @@ def build_escalation(
             "Approve only the exact fingerprinted request if it matches the task's "
             "intent; the gateway states no preference between approval and denial."
         )
+    protected = decision.protected
+    protected_evidence = ""
+    protected_decision = ""
+    if protected is not None:
+        identity = protected.checked_identity
+        identity_segment = (
+            f"target_identity={identity[0]}:{identity[1]}; " if identity is not None else ""
+        )
+        protected_evidence = (
+            f"protected_rule={protected.rule_id}; "
+            f"protected_path={protected.path}; "
+            f"protected_field={protected.field}; "
+            f"protected_verdict={protected.verdict.value}; "
+            f"checked_digest={protected.checked_digest}; "
+            f"proposed_digest={protected.proposed_digest}; "
+            f"dependencies_added={canonical_json(list(protected.added))}; "
+            f"dependencies_removed={canonical_json(list(protected.removed))}; "
+            f"{identity_segment}"
+        )
+        protected_decision = (
+            f" This is a protected change to {protected.path} under rule "
+            f"{protected.rule_id}: dependencies added "
+            f"{canonical_json(list(protected.added))}, removed "
+            f"{canonical_json(list(protected.removed))}, against checked "
+            f"baseline {protected.checked_digest}."
+        )
     escalation = Escalation(
         trigger=(
             f"Authority tier {decision.authority_tier.value} requires human "
@@ -140,11 +166,12 @@ def build_escalation(
             f"authority_tier={decision.authority_tier.value}; "
             f"policy_bundle={bundle.provenance.policy_bundle_id}; "
             f"policy_version={bundle.provenance.policy_version}; "
+            f"{protected_evidence}"
             f"provenance={canonical_json(asdict(decision.provenance))}"
         ),
         decision=(
             f"Authorize execution of {request.tool} (action {request.action_id}) "
-            f"with params {params}."
+            f"with params {params}.{protected_decision}"
         ),
         options=(
             "approve the exact request; deny the request; suspend and preserve state (the default)"

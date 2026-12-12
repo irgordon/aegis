@@ -1,0 +1,114 @@
+SETUP
+  repo file: pyproject.toml, 78 bytes
+  checked digest: sha256:a180b680d8752f0811d67e51ec3973002dfd64082bd3c96eaa3d4e3455889b48
+  proposed digest: sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f
+  scope: pyproject.toml [read, modify]; bundle protected_actions: 1 rule
+STEP 1: protected dispatch without approval
+  expected: pending
+  actual:   pending
+  result:   PASS
+  expected: None
+  actual:   None
+  result:   PASS
+  expected: [project]
+name = "aegis"
+description = "old"
+dependencies = ["requests>=2.0"]
+
+  actual:   [project]
+name = "aegis"
+description = "old"
+dependencies = ["requests>=2.0"]
+
+  result:   PASS
+  decision record: sha256:c281311cf2e4cf57f9d6f17c43cd52fb3284f6971d55fccdff9f98c0227da1c7 (stored)
+  assessment record: sha256:1e850712b9daba26c602eb945fc2b19a78f721f881900ddfc694602b9925c6c0 (stored)
+  assessment verdict: protected; rule: protected-dependency-change
+  assessment checked_digest: sha256:a180b680d8752f0811d67e51ec3973002dfd64082bd3c96eaa3d4e3455889b48
+  assessment proposed_digest: sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f
+  assessment added: ['requests>=3.0']; removed: ['requests>=2.0']
+STEP 2: approved dispatch of the exact change
+  escalation id (binds digests, delta, target identity): sha256:0804f86a24d454fe2e603f5ea08a48aba00d2f15031a90d3b19831eb1de8303b
+  expected: committed
+  actual:   committed
+  result:   PASS
+  expected: [project]
+name = "aegis"
+description = "old"
+dependencies = ["requests>=3.0"]
+
+  actual:   [project]
+name = "aegis"
+description = "old"
+dependencies = ["requests>=3.0"]
+
+  result:   PASS
+  operation id: c43e160cdd6b4c008d99187999f92699.sha256:d68311f196d019c8d89b98ffb61ff7228ed6026c3c5d310aadb20e018793596b
+  approval record: sha256:d07065da8da04377fac47b88d1369477af0062bdf29f1c753290281154cc7225 (stored)
+  execution record: sha256:a1aa70dd2198be3d1548cf89d200c3f24e4071d81bc79a5a30e88d6752c26af6 (stored)
+  executed content hash: sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f; size: 78
+STEP 3: reconcile the original handle (provider holds the proof)
+  expected: committed
+  actual:   committed
+  result:   PASS
+  expected: executed
+  actual:   executed
+  result:   PASS
+  expected: sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f
+  actual:   sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f
+  result:   PASS
+  expected: ['c43e160cdd6b4c008d99187999f92699.sha256:d68311f196d019c8d89b98ffb61ff7228ed6026c3c5d310aadb20e018793596b']
+  actual:   ['c43e160cdd6b4c008d99187999f92699.sha256:d68311f196d019c8d89b98ffb61ff7228ed6026c3c5d310aadb20e018793596b']
+  result:   PASS
+  expected: False
+  actual:   False
+  result:   PASS
+STEP 4: retry the committed operation
+  expected: committed
+  actual:   committed
+  result:   PASS
+  expected: False
+  actual:   False
+  result:   PASS
+  expected: [project]
+name = "aegis"
+description = "old"
+dependencies = ["requests>=3.0"]
+
+  actual:   [project]
+name = "aegis"
+description = "old"
+dependencies = ["requests>=3.0"]
+
+  result:   PASS
+STEP 5: reconcile with a different operation's handle
+  expected: ValueError raised
+  actual:   ValueError raised
+  result:   PASS
+STEP 6: ordinary edit, then reconcile with no proof available
+  expected: committed
+  actual:   committed
+  result:   PASS
+  assessment verdict: ordinary; checked_digest: sha256:b61f2e4137345bd8cb4812c5d963ae12f0630b1fac08d58606c3c3e9fded612f
+  assessment proposed_digest: sha256:ed9657450d3db0a982deadad5089392f5e033ae202efdfcc58b2dd9f85d7b19a
+  expected: unknown
+  actual:   unknown
+  result:   PASS
+  expected: unknown
+  actual:   unknown
+  result:   PASS
+  expected: [project]
+name = "aegis"
+description = "new"
+dependencies = ["requests>=3.0"]
+
+  actual:   [project]
+name = "aegis"
+description = "new"
+dependencies = ["requests>=3.0"]
+
+  result:   PASS
+  UNKNOWN basis: the provider returned an UNKNOWN proof (no authoritative
+  record of the attempt); the dispatch evidence above (decision, assessment
+  with both digests, execution record) is the recorded basis for the write.
+TRACE RESULT: ALL STEPS PASS

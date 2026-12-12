@@ -33,11 +33,24 @@ from aegis.approval import (
     narrowed_scope,
     validate_approval,
 )
+from aegis.boundary_detector import ProtectedAssessment, detect
 from aegis.engine import PolicyBundle, evaluate
 from aegis.escalation import AssembledEscalation
-from aegis.evidence import EvidenceRecord, build_record, canonical_json
+from aegis.evidence import (
+    EvidenceRecord,
+    build_assessment_record,
+    build_record,
+    canonical_json,
+)
 from aegis.execution_evidence import build_execution_record
-from aegis.mediator import WRITE_TOOL, ExecutionResult, ExecutionStatus, RepositoryMediator
+from aegis.mediator import (
+    CREATE_TOOL,
+    READ_TOOL,
+    WRITE_TOOL,
+    ExecutionResult,
+    ExecutionStatus,
+    RepositoryMediator,
+)
 from aegis.operation_provider import (
     Completion,
     OperationIntent,
@@ -46,7 +59,7 @@ from aegis.operation_provider import (
     OperationProvider,
 )
 from aegis.policy import DecisionOutcome, PolicyDecision, RecoveryFacts, derive_budget_exhausted
-from aegis.scope import TaskScope
+from aegis.scope import Permission, TaskScope, normalize_repo_path
 from aegis.storage import EvidenceStore, PutResult, StoredRecord, StoreStatus
 
 _MISSING = sentinel("_MISSING")
@@ -115,6 +128,7 @@ class BoundaryResult:
     mediator_invoked: bool = False
     intent_put: PutResult | None = None
     outcome_put: PutResult | None = None
+    assessment_put: PutResult | None = None
 
 
 class ExecutionBoundary:
@@ -183,6 +197,93 @@ class ExecutionBoundary:
             inputs["recovery_facts"] = RecoveryFacts()
         return self._run("retry", request, operation_id, inputs)
 
+    @staticmethod
+    def _path_authorized(request: ToolCallRequest, task_scope: TaskScope | None) -> bool:
+        """Whether ordinary authority covers this request's target (ADR-0042).
+
+        Inspection reads repository bytes, so it runs only after the
+        tool's policy decision survives and the task scope grants the
+        operation on the target path — the same eligibility the
+        mediator enforces, checked here first so a prohibited or
+        out-of-scope request never triggers a read and never receives
+        a decision carrying the checked file's digest.
+        """
+        if task_scope is None or task_scope.task_id != request.task_id:
+            return False
+        if request.tool not in (READ_TOOL, WRITE_TOOL, CREATE_TOOL):
+            return False
+        raw_path = request.params.get("path")
+        if not isinstance(raw_path, str):
+            return False
+        try:
+            normalized = normalize_repo_path(raw_path)
+        except ValueError:
+            return False
+        granted = task_scope.permissions_for(normalized)
+        if granted is None:
+            return False
+        if request.tool == READ_TOOL:
+            return Permission.READ in granted
+        if request.tool == CREATE_TOOL:
+            return Permission.CREATE in granted
+        return bool(granted & {Permission.CREATE, Permission.MODIFY})
+
+    def _inspection_authorized(
+        self, request: ToolCallRequest, task_scope: TaskScope | None
+    ) -> bool:
+        """Whether inspection may read the target's bytes (ADR-0041, ADR-0042).
+
+        General path authority first; then, for a configured
+        protected target — an existing manifest by design — the
+        applicable grant is the existing-target MODIFY grant. A
+        create-only grant on that path does not authorize reading
+        the existing file's content, digest, or dependency delta.
+        """
+        if not self._path_authorized(request, task_scope) or task_scope is None:
+            return False
+        configured = {action.path for action in self._bundle.protected_actions}
+        if not configured:
+            return True
+        raw_path = request.params.get("path")
+        if not isinstance(raw_path, str):
+            return False
+        try:
+            normalized = normalize_repo_path(raw_path)
+        except ValueError:
+            return False
+        if normalized not in configured:
+            return True
+        granted = task_scope.permissions_for(normalized)
+        return granted is not None and Permission.MODIFY in granted
+
+    def _inspect_protected(self, request: ToolCallRequest) -> ProtectedAssessment | None:
+        """Assess one write against the bundle's protected actions (ADR-0042).
+
+        Inspection reads through the mediator, the only component
+        that touches the repository; the boundary itself performs no
+        filesystem access. Requests that are not writes to a
+        configured path carry no assessment.
+        """
+        actions = self._bundle.protected_actions
+        if not actions or request.tool not in (WRITE_TOOL, CREATE_TOOL):
+            return None
+        raw_path = request.params.get("path")
+        content = request.params.get("content")
+        if not isinstance(raw_path, str) or not isinstance(content, str):
+            return None
+        try:
+            normalized = normalize_repo_path(raw_path)
+        except ValueError:
+            return None
+        action = next((entry for entry in actions if entry.path == normalized), None)
+        if action is None:
+            return None
+        inspected = self._mediator.inspect(normalized)
+        if inspected is None:
+            return detect(None, content.encode("utf-8"), action)
+        assessment = detect(inspected.data, content.encode("utf-8"), action)
+        return update_result(assessment, checked_identity=inspected.identity)
+
     def _authorize(
         self,
         request: ToolCallRequest,
@@ -204,6 +305,21 @@ class ExecutionBoundary:
             budget_exhausted=budget_exhausted,
             task_scope=task_scope,
         )
+        protected: ProtectedAssessment | None = None
+        if decision.outcome not in (
+            DecisionOutcome.DENY,
+            DecisionOutcome.BLOCKED,
+        ) and self._inspection_authorized(request, task_scope):
+            protected = self._inspect_protected(request)
+            if protected is not None:
+                decision = evaluate(
+                    request,
+                    bundle,
+                    budget_state=budget_state,
+                    budget_exhausted=budget_exhausted,
+                    task_scope=task_scope,
+                    protected=protected,
+                )
         if decision.outcome is not DecisionOutcome.PENDING or approval_data is None:
             return _Authorization(decision, task_scope)
         if escalation is None or evaluation_time is None:
@@ -226,6 +342,8 @@ class ExecutionBoundary:
             return _Authorization(decision, task_scope, validation)
         if not validation.is_fact:
             return _Authorization(decision, task_scope, validation)
+        if protected is not None:
+            protected = update_result(protected, approval_id=validation.approval_id)
         decision = evaluate(
             request,
             bundle,
@@ -233,6 +351,8 @@ class ExecutionBoundary:
             budget_exhausted=budget_exhausted,
             approved=True,
             task_scope=task_scope,
+            protected=protected,
+            protected_approved=protected is not None,
         )
         if decision.outcome is not DecisionOutcome.ALLOW:
             return _Authorization(decision, task_scope, validation)
@@ -313,31 +433,69 @@ class ExecutionBoundary:
         auth = self._authorize(request, **inputs)
         decision = auth.decision
         parent = build_record(request, decision)
-        intent = OperationIntent.bind(
-            operation_id,
-            self._mediator.repository,
-            decision.request_fingerprint,
-            parent.record_id,
-            auth.scope,
-        )
-        if decision.outcome is not DecisionOutcome.ALLOW:
-            return BoundaryResult(
-                decision,
-                None,
-                auth.validation,
-                decision_put=self._put(parent),
-                operation_id=operation_id,
+        original: PolicyDecision | None = None
+        try:
+            intent = OperationIntent.bind(
+                operation_id,
+                self._mediator.repository,
+                decision.request_fingerprint,
+                parent.record_id,
+                auth.scope,
             )
-        if mode == "reconcile":
+        except ValueError:
+            if (
+                mode == "dispatch"
+                or decision.protected is None
+                or decision.outcome not in (DecisionOutcome.ALLOW, DecisionOutcome.PENDING)
+            ):
+                raise
+            original = self._original_allowance(request, inputs, auth)
+            intent = OperationIntent.bind(
+                operation_id,
+                self._mediator.repository,
+                decision.request_fingerprint,
+                build_record(request, original).record_id,
+                auth.scope,
+            )
+        result = BoundaryResult(decision, None, auth.validation, operation_id=operation_id)
+        if decision.outcome is not DecisionOutcome.ALLOW:
+            assessment_record = build_assessment_record(request, decision)
+            result = update_result(
+                result,
+                decision_put=self._put(parent),
+                assessment_put=self._put(assessment_record)
+                if assessment_record is not None
+                else None,
+            )
+            if original is None:
+                return result
+        if mode == "reconcile" or original is not None:
             proof = self._lookup(intent)
-            return BoundaryResult(
-                decision,
-                self._recovered(request, decision, proof),
-                auth.validation,
-                operation_id=operation_id,
+            return update_result(
+                result,
+                execution=self._recovered(request, original or decision, proof),
                 completion=proof.completion,
             )
         return self._dispatch(request, auth, parent, intent, retry=mode == "retry")
+
+    def _original_allowance(
+        self, request: ToolCallRequest, inputs: AuthorityInputs, auth: _Authorization
+    ) -> PolicyDecision:
+        """Reconstruct the approved decision solely to verify a historical handle."""
+        bundle = self._bundle
+        budget_exhausted = derive_budget_exhausted(
+            bundle.recovery_budget, inputs.get("recovery_facts")
+        )
+        return evaluate(
+            request,
+            bundle,
+            budget_state=auth.decision.recovery_budget_state,
+            budget_exhausted=budget_exhausted,
+            approved=True,
+            task_scope=auth.scope,
+            protected=auth.decision.protected,
+            protected_approved=True,
+        )
 
     def _dispatch(
         self,
@@ -360,6 +518,12 @@ class ExecutionBoundary:
         )
         if decision_put.status not in accepted:
             return update_result(base, completion=Completion.UNKNOWN)
+        assessment_record = build_assessment_record(request, decision)
+        if assessment_record is not None:
+            assessment_put = self._put(assessment_record)
+            base = update_result(base, assessment_put=assessment_put)
+            if assessment_put.status not in accepted:
+                return update_result(base, completion=Completion.UNKNOWN)
         if auth.approval is not None:
             approval_put = self._put(auth.approval)
             base = update_result(base, approval_put=approval_put)

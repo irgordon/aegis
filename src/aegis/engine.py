@@ -21,6 +21,12 @@ Fail-closed rules implemented here, in evaluation order:
    recorded rationale); L3 approvable requires approval. A T2 tier means
    pending until a bound approval is presented as an input fact.
 
+Protected changes (ADR-0042): the detector's assessment is likewise an
+input fact. An indeterminate assessment denies; a protected assessment
+without a bound protected approval is PENDING, whatever the class
+rules would otherwise say; a protected approval satisfies only the
+protected requirement and never overrides a denial or a prohibition.
+
 Approval is an input fact, never something the engine seeks or grants.
 Deadlines are not an input at all: a deadline cannot grant authority
 (INV-020).
@@ -34,6 +40,12 @@ from types import MappingProxyType
 from typing import Any, Self
 
 from aegis.api import ToolCallRequest, authorization_projection
+from aegis.boundary_detector import (
+    DEPENDENCIES_FIELD,
+    ProtectedAction,
+    ProtectedAssessment,
+    ProtectedVerdict,
+)
 from aegis.evidence import canonical_json, fingerprint_for_projection
 from aegis.policy import (
     AuthorityTier,
@@ -43,7 +55,7 @@ from aegis.policy import (
     PolicyProvenance,
     RecoveryBudget,
 )
-from aegis.scope import TaskScope
+from aegis.scope import TaskScope, normalize_repo_path
 
 
 def request_fingerprint(request: ToolCallRequest) -> str:
@@ -163,6 +175,26 @@ def _require_bool(data: dict[str, object]) -> bool:
     return value
 
 
+def _parse_protected_actions(data: object) -> tuple[ProtectedAction, ...]:
+    if not isinstance(data, list):
+        raise ValueError("policy field 'protected_actions' must be a list")
+    actions: list[ProtectedAction] = []
+    seen: set[tuple[str, str]] = set()
+    for index, entry in enumerate(data):
+        if not isinstance(entry, dict):
+            raise ValueError(f"protected_actions[{index}] must be an object")
+        _reject_unknown_fields(entry, ("path", "field", "rule_id"), f"protected_actions[{index}]")
+        path = _require_str(entry, "path")
+        key = (path, _require_str(entry, "field"))
+        if key in seen:
+            raise ValueError(f"duplicate protected action for path {path!r} and field {key[1]!r}")
+        seen.add(key)
+        actions.append(
+            ProtectedAction(path=path, field=key[1], rule_id=_require_str(entry, "rule_id"))
+        )
+    return tuple(sorted(actions, key=lambda action: (action.path, action.field, action.rule_id)))
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class PolicyBundle:
     """An active policy bundle: provenance, tool rules, recovery budget."""
@@ -170,12 +202,14 @@ class PolicyBundle:
     provenance: PolicyProvenance
     rules: Mapping[str, ToolRule]
     recovery_budget: RecoveryBudget
+    protected_actions: tuple[ProtectedAction, ...]
 
     def __init__(
         self,
         provenance: PolicyProvenance,
         rules: Mapping[str, ToolRule],
         recovery_budget: RecoveryBudget,
+        protected_actions: tuple[ProtectedAction, ...] = (),
     ) -> None:
         if hasattr(self, "rules"):
             raise FrozenInstanceError("cannot reinitialize a policy bundle")
@@ -185,13 +219,41 @@ class PolicyBundle:
                 raise ValueError(f"rule key {key!r} does not match declared tool {rule.tool!r}")
         object.__setattr__(self, "rules", frozen_rules)
         object.__setattr__(self, "recovery_budget", copy(recovery_budget))
+        seen: set[str] = set()
+        snapshots: list[ProtectedAction] = []
+        for supplied in protected_actions:
+            if not isinstance(supplied, ProtectedAction):
+                raise ValueError("protected_actions must contain ProtectedAction entries")
+            action = ProtectedAction(supplied.path, supplied.field, supplied.rule_id)
+            normalize_repo_path(action.path)
+            if not isinstance(action.rule_id, str) or not action.rule_id:
+                raise ValueError("protected rule_id must be a non-empty string")
+            if action.field != DEPENDENCIES_FIELD:
+                raise ValueError(
+                    f"unsupported protected field {action.field!r} for path {action.path!r}; "
+                    f"this increment supports only {DEPENDENCIES_FIELD!r}"
+                )
+            if action.path in seen:
+                raise ValueError(
+                    f"multiple protected actions configured for path {action.path!r}; "
+                    "one rule per path is supported in this increment"
+                )
+            seen.add(action.path)
+            snapshots.append(action)
+        ordered_actions = tuple(
+            sorted(
+                snapshots,
+                key=lambda action: (action.path, action.field, action.rule_id),
+            )
+        )
+        object.__setattr__(self, "protected_actions", ordered_actions)
 
         metadata = asdict(provenance)
         del metadata["policy_hash"]
         budget = asdict(self.recovery_budget)
         budget["max_cumulative_cost"] = float(self.recovery_budget.max_cumulative_cost).hex()
         budget["max_elapsed_seconds"] = float(self.recovery_budget.max_elapsed_seconds).hex()
-        payload = {
+        payload: dict[str, object] = {
             "provenance": metadata,
             "recovery_budget": budget,
             "rules": {
@@ -206,6 +268,11 @@ class PolicyBundle:
                 for key, rule in frozen_rules.items()
             },
         }
+        if ordered_actions:
+            payload["protected_actions"] = [
+                {"path": action.path, "field": action.field, "rule_id": action.rule_id}
+                for action in ordered_actions
+            ]
         encoded = ("aegis:policy-bundle:v1\n" + canonical_json(payload)).encode("utf-8")
         policy_hash = "sha256:" + hashlib.sha256(encoded).hexdigest()
         object.__setattr__(
@@ -217,6 +284,7 @@ class PolicyBundle:
             "provenance": self.provenance,
             "rules": dict(self.rules),
             "recovery_budget": self.recovery_budget,
+            "protected_actions": self.protected_actions,
         }
 
     def __setstate__(self, state: dict[str, Any]) -> None:
@@ -237,6 +305,7 @@ class PolicyBundle:
                 "environment",
                 "rules",
                 "recovery_budget",
+                "protected_actions",
             ),
             "bundle",
         )
@@ -261,6 +330,7 @@ class PolicyBundle:
             provenance=provenance,
             rules=rules,
             recovery_budget=_parse_budget(data.get("recovery_budget")),
+            protected_actions=_parse_protected_actions(data.get("protected_actions", [])),
         )
 
 
@@ -272,6 +342,8 @@ def evaluate(
     budget_exhausted: bool = False,
     approved: bool = False,
     task_scope: TaskScope | None = None,
+    protected: ProtectedAssessment | None = None,
+    protected_approved: bool = False,
 ) -> PolicyDecision:
     """Decide one tool call against one policy bundle. Pure and deterministic."""
     fingerprint = request_fingerprint(request)
@@ -298,6 +370,7 @@ def evaluate(
             request_fingerprint=fingerprint,
             task_scope_id=bound_scope_id,
             applicable_rule=rule_name,
+            protected=protected,
         )
 
     rule = bundle.rules.get(request.tool)
@@ -342,6 +415,32 @@ def evaluate(
         return decide(
             DecisionOutcome.BLOCKED,
             "recovery budget exhausted and no T2 decision exists; blocked",
+            capability,
+            tier,
+            request.tool,
+        )
+
+    if protected is not None and protected.verdict is ProtectedVerdict.INDETERMINATE:
+        detail = f": {protected.reason}" if protected.reason else ""
+        return decide(
+            DecisionOutcome.DENY,
+            f"protected change inspection under rule {protected.rule_id!r} on "
+            f"{protected.path!r} is indeterminate{detail}; the write is denied (fail closed)",
+            capability,
+            tier,
+            request.tool,
+        )
+
+    if (
+        protected is not None
+        and protected.verdict is ProtectedVerdict.PROTECTED
+        and not protected_approved
+    ):
+        return decide(
+            DecisionOutcome.PENDING,
+            f"protected change under rule {protected.rule_id!r} on {protected.path!r} "
+            f"({protected.field}) requires human elevation bound to the exact change: "
+            f"checked {protected.checked_digest}, proposed {protected.proposed_digest}",
             capability,
             tier,
             request.tool,

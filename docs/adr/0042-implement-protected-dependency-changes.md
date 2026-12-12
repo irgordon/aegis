@@ -227,16 +227,27 @@ proven by tests added in the same files:
 ## Review corrections, second round (2026-12-11)
 
 The operator's second review held re-acceptance with three further
-findings and one policy-input issue; ADR-0041's design file was
-also landed in this round, from the operator's supplied text, as
+findings and one policy-input issue; ADR-0041's design file also
+landed in this round as
 `docs/adr/0041-protected-dependency-changes.md`, retaining its
 Proposed status for operator disposition (the release gate's ADR
-range stays through 0040 while 0041 is Proposed). The landed file's
-SHA-256 in this tree is
-`a477e485390279bd55c8b3082317b1e2235c346ad2764d7bb639c7eebe4284fc`,
-which differs from the digest the operator recorded for his
-worktree copy; the difference is unresolved at landing and the
-content is otherwise the supplied text verbatim.
+range stays through 0040 while 0041 is Proposed). The retained, untracked ADR-0041 design-worktree copy has
+SHA-256 `7b139134958607374c8cc30c0c57af77eb57fe92e3c82a5e99f663a6aa2f085a`.
+The file at landing commit `c31c0c3` and at tag `v1.1.3` has
+SHA-256 `a477e485390279bd55c8b3082317b1e2235c346ad2764d7bb639c7eebe4284fc`.
+The two copies differ only on line 61: the design-worktree copy
+says “the missing governance document”; the landed copy says
+“policy files.” The original scope ruling explicitly deferred
+adding `docs/governance/BOUNDARY_GOVERNANCE.md`. No independent
+receipt was found identifying the exact bytes supplied for
+landing. The author, timing, and authorization of the
+substitution remain unverified.
+
+(2026-12-12) Operator decision: the operator selected “the
+missing governance document” to align line 61 with the recorded
+scope ruling. ADR-0041 line 61 is corrected to that wording in
+this change; ADR-0041's Proposed status and its five acceptance
+criteria are unchanged.
 
 1. **Reconciliation could not distinguish the original operation
    (Blocker).** The shape-based `UNKNOWN` fallback is removed.

@@ -58,4 +58,4 @@ Use the public boundary and a real temporary repository. Hold the ordinary path 
 4. An intervening target change after approval causes the mediator to stop before truncating or writing. Verify the intervening bytes survive, and demonstrate the guard covers final inspection through mutation.
 5. Indeterminate inspection or parsing yields a denial with a reason and leaves the original file intact.
 
-This design covers only static project dependencies in an existing configured manifest. Optional dependencies, lockfiles, migrations, public interfaces, policy files, and the separate serialization, CI and release-gate findings remain outside scope. The broader protected-change production gate stays open.
+This design covers only static project dependencies in an existing configured manifest. Optional dependencies, lockfiles, migrations, public interfaces, the missing governance document, and the separate serialization, CI and release-gate findings remain outside scope. The broader protected-change production gate stays open.

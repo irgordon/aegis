@@ -13,17 +13,23 @@ jobs:
         env:
           AEGIS_BASH: ${{ runner.temp }}/tools/bash-5.3.20/bin/bash
         run: bash scripts/check_toolchain.sh
+      - name: Create gate environment
+        run: python3.15 -m venv "$RUNNER_TEMP/gate-venv"
       - name: Install gate tools
         run: |
-          python3.15 -m pip install --upgrade pip
-          python3.15 -m pip install pytest==9.2.0 ruff==0.17.6 mypy==2.4.1
+          "$RUNNER_TEMP/gate-venv/bin/python" -m pip install --require-hashes --only-binary=:all: --no-cache-dir -r scripts/ci-gate-requirements.txt
       - name: Ruff check
-        run: python3.15 -m ruff check
+        run: |
+          "$RUNNER_TEMP/gate-venv/bin/python" -m ruff check
       - name: Ruff format check
-        run: python3.15 -m ruff format --check
+        run: |
+          "$RUNNER_TEMP/gate-venv/bin/python" -m ruff format --check
       - name: Strict mypy
-        run: python3.15 -m mypy --strict src/aegis
+        run: |
+          "$RUNNER_TEMP/gate-venv/bin/python" -m mypy --strict src/aegis
       - name: No comments check
-        run: python3.15 scripts/check_no_comments.py
+        run: |
+          "$RUNNER_TEMP/gate-venv/bin/python" scripts/check_no_comments.py
       - name: Full suite
-        run: python3.15 -m pytest tests/ -q
+        run: |
+          "$RUNNER_TEMP/gate-venv/bin/python" -m pytest tests/ -q

@@ -3,6 +3,8 @@ import os
 import re
 import shutil
 import subprocess
+import sys
+import zipfile
 from pathlib import Path
 
 import aegis
@@ -55,6 +57,7 @@ ADR_INVENTORY = {
     "0043-atomic-first-publication.md": "Accepted",
     "0044-release-gate-adr-inventory.md": "Accepted",
     "0045-governance-document-restoration.md": "Accepted",
+    "0046-verified-ci-gate-tool-install.md": "Accepted",
 }
 
 ADR_NON_DECISIONS = {"0000-template.md", "README.md"}
@@ -140,17 +143,18 @@ def governance_digest_failures(governance_dir: Path) -> list[str]:
 
 
 def test_release_gate() -> None:
-    assert aegis.__version__ == "1.1.3"
+    assert aegis.__version__ == "1.1.4"
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "1.1.3"' in pyproject
+    assert 'version = "1.1.4"' in pyproject
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "v1.1.3" in readme
+    assert "](CHANGELOG.md)" in readme
+    assert "](docs/wiki/)" in readme
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [1.1.3]" in changelog
+    assert "## [1.1.4]" in changelog
     assert adr_inventory_failures(ROOT / "docs" / "adr") == []
     assert governance_digest_failures(ROOT / "docs" / "governance") == []
     wiki = (ROOT / "docs" / "wiki" / "README.md").read_text(encoding="utf-8")
-    assert "AEGIS is at v1.1.3" in wiki
+    assert "AEGIS is at v1.1.4" in wiki
     assert "released" in wiki
 
 
@@ -211,7 +215,7 @@ def test_ci_build_location_is_outside_the_checkout() -> None:
     assert "run: bash scripts/restore_toolchain.sh all" in ci
     assert ci.index("restore_toolchain.sh all") < ci.index("check_toolchain.sh")
     assert "continue-on-error" not in ci
-    assert "run: python3.15 -m ruff check" in ci
+    assert 'run: |\n          "$RUNNER_TEMP/gate-venv/bin/python" -m ruff check' in ci
     assert "--exclude" not in ci
     steps_at = ci.index("steps:")
     assert "runner.temp" not in ci[:steps_at]
@@ -275,3 +279,108 @@ def test_ci_restore_verifies_before_build(tmp_path: Path) -> None:
     calls = log.read_text(encoding="utf-8").splitlines()
     assert len(calls) == 22
     assert all(call == "curl" for call in calls)
+
+
+def test_ci_gate_tool_install_is_locked_and_precedes_the_gates() -> None:
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "--upgrade pip" not in ci
+    assert ci.count("pip install") == 1
+    assert ci.count("python3.15") == 1
+    venv_at = ci.index("python3.15 -m venv")
+    assert '"$RUNNER_TEMP/gate-venv"' in ci
+    install_at = ci.index("pip install")
+    assert venv_at < install_at
+    assert ci.count("gate-venv/bin/python") == 6
+    for bare in (
+        "python3.15 -m pip",
+        "python3.15 -m ruff",
+        "python3.15 -m mypy",
+        "python3.15 -m pytest",
+        "python3.15 scripts/check_no_comments.py",
+    ):
+        assert bare not in ci
+    assert "--require-hashes" in ci
+    assert "--only-binary=:all:" in ci
+    assert "--no-cache-dir" in ci
+    assert "-r scripts/ci-gate-requirements.txt" in ci
+    for gate_command in ("-m ruff", "-m mypy", "-m pytest", "check_no_comments.py"):
+        assert install_at < ci.index(gate_command)
+    lock = (ROOT / "scripts" / "ci-gate-requirements.txt").read_text(encoding="utf-8")
+    entries = [line for line in lock.splitlines() if line.strip()]
+    assert len(entries) == 12
+    pattern = re.compile(r"^[a-z0-9-]+==[0-9.]+ --hash=sha256:[0-9a-f]{64}$")
+    for entry in entries:
+        assert pattern.match(entry), entry
+    for tool in ("pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"):
+        assert any(entry.startswith(tool) for entry in entries)
+
+
+def write_fixture_wheel(directory: Path, module_bytes: bytes) -> Path:
+    wheel = directory / "aegis_fixture-0.1-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("aegis_fixture/__init__.py", module_bytes)
+        archive.writestr(
+            "aegis_fixture-0.1.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: aegis-fixture\nVersion: 0.1\n",
+        )
+        archive.writestr(
+            "aegis_fixture-0.1.dist-info/WHEEL",
+            "Wheel-Version: 1.0\nGenerator: aegis-tests\n"
+            "Root-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+        archive.writestr(
+            "aegis_fixture-0.1.dist-info/RECORD",
+            "aegis_fixture/__init__.py,,\n"
+            "aegis_fixture-0.1.dist-info/METADATA,,\n"
+            "aegis_fixture-0.1.dist-info/WHEEL,,\n"
+            "aegis_fixture-0.1.dist-info/RECORD,,\n",
+        )
+    return wheel
+
+
+def install_fixture(
+    tmp_path: Path, requirements: str, target: Path
+) -> subprocess.CompletedProcess[str]:
+    req = tmp_path / "requirements.txt"
+    req.write_text(requirements, encoding="utf-8")
+    env = dict(os.environ)
+    env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--require-hashes",
+            "--only-binary=:all:",
+            "--no-cache-dir",
+            "--no-index",
+            "--find-links",
+            str(tmp_path / "wheels"),
+            "--target",
+            str(target),
+            "-r",
+            str(req),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_ci_gate_install_verifies_wheel_bytes(tmp_path: Path) -> None:
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    approved = write_fixture_wheel(wheels, b"VALUE = 'approved'\n")
+    digest = hashlib.sha256(approved.read_bytes()).hexdigest()
+    pinned = f"aegis-fixture==0.1 --hash=sha256:{digest}\n"
+    installed = install_fixture(tmp_path, pinned, tmp_path / "target")
+    assert installed.returncode == 0
+    assert (tmp_path / "target" / "aegis_fixture" / "__init__.py").is_file()
+    write_fixture_wheel(wheels, b"VALUE = 'different'\n")
+    rejected = install_fixture(tmp_path, pinned, tmp_path / "tampered")
+    assert rejected.returncode != 0
+    assert "do not match the hashes" in (rejected.stdout + rejected.stderr).lower()
+    unpinned = install_fixture(tmp_path, "aegis-fixture==0.1\n", tmp_path / "hashless")
+    assert unpinned.returncode != 0
+    assert "hashes are required" in (unpinned.stdout + unpinned.stderr).lower()

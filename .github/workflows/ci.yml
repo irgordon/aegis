@@ -6,7 +6,7 @@ jobs:
   gate:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Restore pinned toolchain
         run: bash scripts/restore_toolchain.sh all
       - name: Pin check

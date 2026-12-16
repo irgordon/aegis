@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -129,3 +129,29 @@ already ran. Runner-image identity, the JavaScript runtime on
 the runner, the shell used for gate steps, and building and
 testing the AEGIS wheel remain separate, open Finding 3
 items.
+
+## Acceptance
+
+Accepted by the operator on 2026-12-16. The operator verified
+the implementation head
+`b2d3694ad0d86fe1f06e7a55a41f2c59624d43d5` directly before
+ruling: the traversal iterates `job.get("steps", [])`, so a
+job calling a reusable workflow raises no error, and the
+spacing fixture preserves the probe's exact `-  uses:` form;
+his local gate on that head passed 374 tests in 1.65s, with
+the toolchain pin check, `actionlint`, Ruff lint and
+formatting, strict mypy, and the no-comments check green.
+Hosted CI on the same head passed both runs — push
+[49395805913](https://github.com/irgordon/aegis/actions/runs/49395805913)
+and pull request
+[49395908668](https://github.com/irgordon/aegis/actions/runs/49395908668)
+— and each run's Set up job log records the download of the
+pinned revision, `Download action repository
+'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'
+(SHA:11d5960a326750d5838078e36cf38b85af677262)`, at
+2026-12-14T21:21:14Z (push) and 2026-12-14T21:21:45Z (pull
+request). That log line, not the green conclusion, is the
+proof of which checkout revision GitHub executed. The
+acceptance gate run for v1.1.5, on this accepted state in a
+fresh environment installed from the thirteen-entry lock,
+passed 374 tests in 3.88s with the same checks green.

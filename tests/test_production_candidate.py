@@ -60,7 +60,7 @@ ADR_INVENTORY = {
     "0044-release-gate-adr-inventory.md": "Accepted",
     "0045-governance-document-restoration.md": "Accepted",
     "0046-verified-ci-gate-tool-install.md": "Accepted",
-    "0047-pin-ci-checkout-action.md": "Proposed",
+    "0047-pin-ci-checkout-action.md": "Accepted",
 }
 
 ADR_NON_DECISIONS = {"0000-template.md", "README.md"}

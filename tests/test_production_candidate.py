@@ -7,6 +7,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+import yaml
+
 import aegis
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,6 +60,7 @@ ADR_INVENTORY = {
     "0044-release-gate-adr-inventory.md": "Accepted",
     "0045-governance-document-restoration.md": "Accepted",
     "0046-verified-ci-gate-tool-install.md": "Accepted",
+    "0047-pin-ci-checkout-action.md": "Accepted",
 }
 
 ADR_NON_DECISIONS = {"0000-template.md", "README.md"}
@@ -142,19 +145,30 @@ def governance_digest_failures(governance_dir: Path) -> list[str]:
     return failures
 
 
+def checkout_references(workflow_text: str) -> list[str]:
+    document = yaml.safe_load(workflow_text)
+    references: list[str] = []
+    for job in document["jobs"].values():
+        for step in job.get("steps", []):
+            uses = step.get("uses")
+            if isinstance(uses, str) and uses.split("@", 1)[0].lower() == "actions/checkout":
+                references.append(uses)
+    return references
+
+
 def test_release_gate() -> None:
-    assert aegis.__version__ == "1.1.4"
+    assert aegis.__version__ == "1.1.5"
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "1.1.4"' in pyproject
+    assert 'version = "1.1.5"' in pyproject
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "](CHANGELOG.md)" in readme
     assert "](docs/wiki/)" in readme
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## [1.1.4]" in changelog
+    assert "## [1.1.5]" in changelog
     assert adr_inventory_failures(ROOT / "docs" / "adr") == []
     assert governance_digest_failures(ROOT / "docs" / "governance") == []
     wiki = (ROOT / "docs" / "wiki" / "README.md").read_text(encoding="utf-8")
-    assert "AEGIS is at v1.1.4" in wiki
+    assert "AEGIS is at v1.1.5" in wiki
     assert "released" in wiki
 
 
@@ -215,6 +229,28 @@ def test_ci_build_location_is_outside_the_checkout() -> None:
     assert "run: bash scripts/restore_toolchain.sh all" in ci
     assert ci.index("restore_toolchain.sh all") < ci.index("check_toolchain.sh")
     assert "continue-on-error" not in ci
+    approved = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+    assert checkout_references(ci) == [approved]
+    quoted = f'jobs:\n  gate:\n    steps:\n      - uses: "{approved}"\n'
+    named = f"jobs:\n  gate:\n    steps:\n      - name: Checkout\n        uses: {approved}\n"
+    spaced = f"jobs:\n  gate:\n    steps:\n      -  uses: {approved}\n"
+    reusable = (
+        "jobs:\n  call:\n    uses: octo-org/octo-repo/.github/workflows/reusable.yml@main\n"
+        f"  gate:\n    steps:\n      - uses: {approved}\n"
+    )
+    for variant in (quoted, named, spaced, reusable):
+        assert checkout_references(variant) == [approved]
+    floating = "jobs:\n  gate:\n    steps:\n      - uses: actions/checkout@v4\n"
+    different = (
+        "jobs:\n  gate:\n    steps:\n"
+        "      - uses: actions/checkout@0000000000000000000000000000000000000000\n"
+    )
+    duplicate = (
+        f"jobs:\n  gate:\n    steps:\n      - uses: {approved}\n"
+        "      - name: Second checkout\n        uses: actions/checkout@v4\n"
+    )
+    for variant in (floating, different, duplicate):
+        assert checkout_references(variant) != [approved]
     assert 'run: |\n          "$RUNNER_TEMP/gate-venv/bin/python" -m ruff check' in ci
     assert "--exclude" not in ci
     steps_at = ci.index("steps:")
@@ -307,11 +343,11 @@ def test_ci_gate_tool_install_is_locked_and_precedes_the_gates() -> None:
         assert install_at < ci.index(gate_command)
     lock = (ROOT / "scripts" / "ci-gate-requirements.txt").read_text(encoding="utf-8")
     entries = [line for line in lock.splitlines() if line.strip()]
-    assert len(entries) == 12
+    assert len(entries) == 13
     pattern = re.compile(r"^[a-z0-9-]+==[0-9.]+ --hash=sha256:[0-9a-f]{64}$")
     for entry in entries:
         assert pattern.match(entry), entry
-    for tool in ("pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"):
+    for tool in ("pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "pyyaml==6.0.4"):
         assert any(entry.startswith(tool) for entry in entries)
 
 
